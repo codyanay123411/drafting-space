@@ -896,7 +896,7 @@ live.addEventListener('pointerdown',e=>{
   gest={k:'draw',edge,s0:sp,last:p,lt:e.timeStamp,pr,sm:{...sw},raw:{...sw},ha:p,pen:e.pointerType==='pen'};if(t==='brush'&&edge==null)armHold();if(e.pointerType==='touch')armEye(p)}
  else if(t==='eraser'){gest={k:'erase',rm:[],p};eraseAt(p)}
  else if(t==='shape'){const s=snapW(w),bk=String(S.shape).startsWith('b:');cur={id:newId(),t:bk?'bub':S.shape,L:L.id,c:S.color,w:S.shapeS,o:S.shapeO,p:[s.x,s.y,s.x,s.y]};if(bk)cur.k=S.shape.slice(2);if(S.fill&&(S.shape==='rect'||S.shape==='ell'))cur.fill=true;gest={k:'shape'}}
- else if(t==='text'){const h=[...fr().items].reverse().find(i=>i.t==='text'&&shown(layer(i.L))&&hit(i,w.x,w.y,4/Z));openText(h||null,w)}
+ else if(t==='text'){const h=[...fr().items].reverse().find(i=>i.t==='text'&&shown(layer(i.L))&&hit(i,w.x,w.y,4/Z));if(h){gest={k:'tdrag',it:h,w0:w,l:w,p0:p,moved:false};return}openText(null,w)}
  req()});
 function armHold(){if(!gest)return;clearTimeout(gest.hold);gest.hold=setTimeout(quickShape,560)}
 const SELK=new Set(['lasso','selbox','seltap','xf','xfmove']);
@@ -920,6 +920,7 @@ live.addEventListener('pointermove',e=>{
  if(gest.k==='filltap')return;
 if(gest.k==='symc'||gest.k.startsWith('vp')){guideMove(gest,p);return}
  if(gest.k==='grad'){gest.b=toW(p.x,p.y);req();return}
+ if(gest.k==='tdrag'){if(!gest.moved&&Math.hypot(p.x-gest.p0.x,p.y-gest.p0.y)<6)return;gest.moved=true;const w=toW(p.x,p.y);moveIt(gest.it,w.x-gest.l.x,w.y-gest.l.y);gest.l=w;dirtyL.add(gest.it.L);lastKey='';req(true);return}
  if(gest.k==='rmove'){ruler.x=gest.r0.x+p.x-gest.p0.x;ruler.y=gest.r0.y+p.y-gest.p0.y;req();return}
  if(gest.k==='rrot'){ruler.a=snapAng(Math.atan2(p.y-ruler.y,p.x-ruler.x));req();return}
  if(gest.k==='pmove'){prot.x=gest.q0.x+p.x-gest.p0.x;prot.y=gest.q0.y+p.y-gest.p0.y;req();return}
@@ -958,6 +959,7 @@ function endP(e){pts.delete(e.pointerId);
  if(g.k==='smudge'){smUp(g);if(e.pointerType==='touch')hover=null;req();return}
  if(g.k==='filltap'||g.k==='lfill'){fillUp(g);req();return}
  if(g.k==='grad'){gradUp(g);req();return}
+ if(g.k==='tdrag'){if(!g.moved){openText(g.it,g.w0);return}const dx=g.l.x-g.w0.x,dy=g.l.y-g.w0.y;moveIt(g.it,-dx,-dy);const ex=r1(g.it.x+dx)-g.it.x,ey=r1(g.it.y+dy)-g.it.y;moveIt(g.it,ex,ey);push({k:'move',f:fr().id,ids:[g.it.id],dx:ex,dy:ey});req(true);return}
  if(g.k==='draw'&&cur){if(!g.quick&&!g.pd&&g.edge==null&&g.raw&&cur.p.length>=2){const n=cur.p.length;const ex=g.raw.x,ey=g.raw.y,lx_=cur.p[n-2],ly=cur.p[n-1],dd=Math.hypot(ex-lx_,ey-ly);
    if(dd>.6/Z){const sm=clamp(S.smooth??.35,0,1),kf=sm?Math.max(.06,1-Math.pow(sm,.55)*.94):1,lp=cur.pw?cur.pw[cur.pw.length-1]:0,lt=cur.tl?cur.tl[cur.tl.length-1]:0;let x=lx_,y=ly;
     // keep the pen's momentum for a moment, then ease into the real end point
@@ -1251,7 +1253,7 @@ async function fillSelection(L,s,color){const F=fr();
 async function addBitmapItem(L,cv,x,y,w,h,under){const k='l:'+newId();await Store.putBlob(k,await toBlob(cv,'image/png'));const F=fr();
  const it={id:newId(),t:'img',L:L.id,src:k,x:r1(x),y:r1(y),w:r1(w),h:r1(h)};const i=under?F.items.findIndex(q=>q.L===L.id):-1;if(i<0)F.items.push(it);else F.items.splice(i,0,it);push({k:'add',f:F.id,its:[it],at:i<0?undefined:i})}
 function selectAll(){if(FLT)commitFloat();const L=curL();if(!L||isGroup(L))return;setSel({all:true,box:frameBounds({...fr(),items:fr().items.filter(i=>i.L===L.id)})||{x1:0,y1:0,x2:1,y2:1}})}
-function startTransform(){if(S.tool!=='select')setTool('select');if(FLT)return;if(!SL)selectAll();if(!lift(false)){SL=null;selUI()}}
+function startTransform(){if(S.tool!=='select')setTool('select');if(FLT)return;const whole=!SL;if(!SL)selectAll();if(!lift(false)){SL=null;selUI();return}if(whole&&FLT){FLT.whole=true;if((FLT.its||[]).length>1)toast('Moving the whole layer — tap one thing to move just that',2400)}}
 
 /* ---------- magic wand ---------- */
 function floodMask(src,w,h,x0,y0,tol){const d=src.data,N=w*h,m=new Uint8Array(N),i0=(y0*w+x0)*4,r0=d[i0],g0=d[i0+1],b0=d[i0+2],a0=d[i0+3],t=tol*2.55;
@@ -1292,7 +1294,7 @@ function selDown(e,p,w){
   if(h.k==='w'){gest={k:'xf',h,l:w};return}
   if(h.pre){/* corner of a not-yet-lifted selection → treat as uniform corner */}
   gest={k:'xf',h,A0:{...f.A},l:w,P0:f.P.map(q=>({...q}))};return}
- if(FLT&&insideFloat(w)){gest={k:'xfmove',l:w};return}
+ if(FLT&&insideFloat(w)){gest={k:'xfmove',l:w,p0:p};return}
  if(!FLT&&SL&&!SL.items&&selInside(SL,w.x,w.y)){if(!lift(false))return;gest={k:'xfmove',l:w};return}
  if(!FLT&&SL&&SL.items){const hit_=[...fr().items].reverse().find(i=>SL.items.has(i.id)&&hit(i,w.x,w.y,10/Z));if(hit_){if(!lift(false))return;gest={k:'xfmove',l:w};return}}
  const hadSel=!!(SL||FLT);if(FLT)commitFloat();
@@ -1306,7 +1308,7 @@ function selMove(e,p,w){const g=gest,f=FLT;
  if(g.k==='lasso'){const n=g.pts.length;if(Math.hypot(w.x-g.pts[n-2],w.y-g.pts[n-1])*Z>2)g.pts.push(w.x,w.y);req();return}
  if(g.k==='selbox'){g.b=w;if(e.shiftKey&&!g.obj){const s=Math.max(Math.abs(w.x-g.a.x),Math.abs(w.y-g.a.y));g.b={x:g.a.x+s*Math.sign(w.x-g.a.x||1),y:g.a.y+s*Math.sign(w.y-g.a.y||1)}}req();return}
  if(!f)return;
- if(g.k==='xfmove'){const dx=w.x-g.l.x,dy=w.y-g.l.y;g.l=w;if(isAff(f)){f.A.cx+=dx;f.A.cy+=dy;patchFromAff(f)}else{for(const q of f.P){q.x+=dx;q.y+=dy}f.ver++}req();return}
+ if(g.k==='xfmove'){if(!g.moved&&g.p0&&Math.hypot(p.x-g.p0.x,p.y-g.p0.y)<6)return;if(!g.moved){g.moved=true;f.touched=true}const dx=w.x-g.l.x,dy=w.y-g.l.y;g.l=w;if(isAff(f)){f.A.cx+=dx;f.A.cy+=dy;patchFromAff(f)}else{for(const q of f.P){q.x+=dx;q.y+=dy}f.ver++}req();return}
  if(g.k==='xf'){const h=g.h;
   if(h.k==='w'){const q=f.P[h.i];q.x+=w.x-g.l.x;q.y+=w.y-g.l.y;g.l=w;f.ver++;req();return}
   if(h.k==='c'&&!isAff(f)){const ci=[0,3,12,15][h.i],c=corners(f);const dx=w.x-g.l.x,dy=w.y-g.l.y;g.l=w;c[h.i]={x:c[h.i].x+dx,y:c[h.i].y+dy};patchFromCorners(f,c);req();return}
@@ -1324,6 +1326,10 @@ function selUp(e,g){
   if(g.obj){const x1=Math.min(a.x,b.x),x2=Math.max(a.x,b.x),y1=Math.min(a.y,b.y),y2=Math.max(a.y,b.y),s=new Set(fr().items.filter(i=>{if(!shown(layer(i.L)))return false;const q=i._b||(i._b=bbox(i));return q.x1<x2&&q.x2>x1&&q.y1<y2&&q.y2>y1}).map(i=>i.id));if(s.size)setSel({items:s,box:unionBox(fr().items.filter(i=>s.has(i.id)))});else clearSel();return}
   setSel({poly:g.ell?ellPoly(a,b):[a.x,a.y,b.x,a.y,b.x,b.y,a.x,b.y]});return}
  if(g.k==='seltap'&&g.wand){wandAt(g.p);return}
+ if(g.k==='xfmove'&&!g.moved&&g.p0&&FLT&&FLT.whole&&!FLT.touched){ // tap one thing while the whole layer is picked up -> move just that
+  const w=toW(g.p0.x,g.p0.y),h=[...(FLT.its||[])].reverse().find(i=>hit(i,w.x,w.y,10/Z));
+  if(h){const id=h.id;cancelFloat();const it=fr().items.find(i=>i.id===id);if(it){setSel({items:new Set([id]),box:bbox(it)});lift(false);toast('Just this one — drag it, or tap Done',1600)}return}}
+ if(g.k==='xf'){if(FLT)FLT.touched=true}
  if(g.k==='xf'||g.k==='xfmove'){selUI();req()}}
 
 /* ---------- drawing the selection & transform overlay ---------- */
