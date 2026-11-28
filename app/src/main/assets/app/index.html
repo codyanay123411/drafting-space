@@ -634,7 +634,15 @@ function smoothAlong(v,cum,win){const n=v.length;if(n<3||win<=0)return v;const o
 // drop points bunched closer than `gap` (hand jitter at slow starts) so edges stay clean
 function decimate(p,rad,gap){const n=p.length>>1;if(n<3)return[p,rad];const q=[p[0],p[1]],ix=[0];for(let i=1;i<n-1;i++){const k=q.length;if(Math.hypot(p[2*i]-q[k-2],p[2*i+1]-q[k-1])>=gap){q.push(p[2*i],p[2*i+1]);ix.push(i)}}
  const k=q.length;if(Math.hypot(p[2*n-2]-q[k-2],p[2*n-1]-q[k-1])<gap*.5&&ix.length>1){q.length=k-2;ix.pop()}q.push(p[2*n-2],p[2*n-1]);ix.push(n-1);return[q,(j,...a)=>rad(ix[j],...a)]}
-function sweepFill(c,p,rad){if(!(p.length>>1))return;{let mx=0;for(let i=0;i<p.length>>1;i+=Math.max(1,(p.length>>1)/20|0))mx=Math.max(mx,rad(i));[p,rad]=decimate(p,rad,Math.max(.3,mx*.12))}const n=p.length>>1;const m_=c.getTransform(),sc=Math.hypot(m_.a,m_.b)||1;const cum=cumLen(p);let r=new Float64Array(n),mx=0;for(let i=0;i<n;i++){r[i]=Math.max(.05,rad(i));if(r[i]>mx)mx=r[i]}
+const STK=document.createElement('canvas');
+function viaOpaque(c,p,pad,fn){const m=c.getTransform(),cv=c.canvas;if(c.globalAlpha>=.999&&c.globalCompositeOperation==='source-over'){fn(c);return}
+ let x1=1e12,y1=1e12,x2=-1e12,y2=-1e12;for(let i=0;i<p.length;i+=2){const x=p[i],y=p[i+1];if(x<x1)x1=x;if(x>x2)x2=x;if(y<y1)y1=y;if(y>y2)y2=y}x1-=pad;y1-=pad;x2+=pad;y2+=pad;
+ let a1=1e12,b1=1e12,a2=-1e12,b2=-1e12;for(const[x,y]of[[x1,y1],[x2,y1],[x1,y2],[x2,y2]]){const u=m.a*x+m.c*y+m.e,v=m.b*x+m.d*y+m.f;a1=Math.min(a1,u);a2=Math.max(a2,u);b1=Math.min(b1,v);b2=Math.max(b2,v)}
+ a1=Math.max(0,Math.floor(a1));b1=Math.max(0,Math.floor(b1));a2=Math.min(cv.width,Math.ceil(a2));b2=Math.min(cv.height,Math.ceil(b2));const w=a2-a1,h=b2-b1;if(w<=0||h<=0)return;
+ if(STK.width<w||STK.height<h){STK.width=Math.max(w,STK.width);STK.height=Math.max(h,STK.height)}const g=STK.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,w,h);
+ g.setTransform(m.a,m.b,m.c,m.d,m.e-a1,m.f-b1);g.fillStyle=c.fillStyle;g.globalAlpha=1;fn(g);c.save();c.setTransform(1,0,0,1,0,0);c.drawImage(STK,0,0,w,h,a1,b1,w,h);c.restore()}
+function sweepFill(c,p,rad){let mxr=0;for(let i=0;i<p.length>>1;i+=Math.max(1,(p.length>>1)/20|0))mxr=Math.max(mxr,rad(i));viaOpaque(c,p,mxr*1.6+2,g=>sweepFill0(g,p,rad))}
+function sweepFill0(c,p,rad){if(!(p.length>>1))return;{let mx=0;for(let i=0;i<p.length>>1;i+=Math.max(1,(p.length>>1)/20|0))mx=Math.max(mx,rad(i));[p,rad]=decimate(p,rad,Math.max(.3,mx*.12))}const n=p.length>>1;const m_=c.getTransform(),sc=Math.hypot(m_.a,m_.b)||1;const cum=cumLen(p);let r=new Float64Array(n),mx=0;for(let i=0;i<n;i++){r[i]=Math.max(.05,rad(i));if(r[i]>mx)mx=r[i]}
  r=smoothAlong(r,cum,Math.min(mx*1.1,cum[n-1]*.18+.01));c.beginPath();
  const circ=i=>{const x=p[2*i],y=p[2*i+1];c.moveTo(x+r[i],y);c.arc(x,y,r[i],0,Math.PI*2)};
  // unit direction of each segment (skip zero-length ones by carrying the previous direction)
@@ -648,19 +656,21 @@ function sweepFill(c,p,rad){if(!(p.length>>1))return;{let mx=0;for(let i=0;i<p.l
  for(let i=1;i<n;i++){const x0=p[2*i-2],y0=p[2*i-1],x1=p[2*i],y1=p[2*i+1];if(Math.hypot(x1-x0,y1-y0)<1e-6)continue;
   for(const sg of[1,-1]){const ax=x0+sg*Nx[i-1]*r[i-1],ay=y0+sg*Ny[i-1]*r[i-1],bx=x1+sg*Nx[i]*r[i],by=y1+sg*Ny[i]*r[i];
    if(cross(x0,y0,ax,ay,x1,y1,bx,by)){sharp[i-1]=sharp[i]=1;continue} // the side folds over itself on a tight turn: leave it to the round joints
-   poly([x0,y0,ax,ay,bx,by,x1,y1])}}
+   poly([x0,y0,ax,ay,bx,by,x1,y1])}
+  if(i%80===0){for(let j=Math.max(1,i-80);j<=i&&j<n-1;j++)if(sharp[j]){circ(j);sharp[j]=0}c.fill('nonzero');c.beginPath()}}
  for(let i=1;i<n-1;i++)if(sharp[i])circ(i);
  if(n>1)circ(n-1);c.fill('nonzero')}
 // flat calligraphy nib swept along the line: every piece is a convex shape wound the same way,
 // so reversals, loops and crossings stay solid (no holes, no thin slivers)
-function nibFill(c,p,w,na,prf){const n0=p.length>>1;if(!n0)return;let rad=i=>prf(i);[p,rad]=decimate(p,rad,Math.max(.25,w*.12));const n=p.length>>1;
+function nibFill(c,p,w,na,prf){viaOpaque(c,p,w+2,g=>nibFill0(g,p,w,na,prf))}
+function nibFill0(c,p,w,na,prf){const n0=p.length>>1;if(!n0)return;let rad=i=>prf(i);[p,rad]=decimate(p,rad,Math.max(.25,w*.12));const n=p.length>>1;
  const m_=c.getTransform(),sc=Math.hypot(m_.a,m_.b)||1,ux=Math.cos(na),uy=Math.sin(na),th=Math.max(w*.07,.7/sc);
  const corners=i=>{const k=w/2*rad(i),x=p[2*i],y=p[2*i+1],hx=ux*k,hy=uy*k,tx=-uy*th,ty=ux*th;return[x+hx+tx,y+hy+ty,x+hx-tx,y+hy-ty,x-hx-tx,y-hy-ty,x-hx+tx,y-hy+ty]};
  const hull=q=>{const P=[];for(let k=0;k<q.length;k+=2)P.push([q[k],q[k+1]]);P.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];
   for(const v of P){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],v)<=0)lo.pop();lo.push(v)}for(let k=P.length-1;k>=0;k--){const v=P[k];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],v)<=0)up.pop();up.push(v)}
   const h=lo.slice(0,-1).concat(up.slice(0,-1));let A=0;for(let k=0;k<h.length;k++){const a=h[k],b=h[(k+1)%h.length];A+=a[0]*b[1]-b[0]*a[1]}if(A<0)h.reverse();
   c.moveTo(h[0][0],h[0][1]);for(let k=1;k<h.length;k++)c.lineTo(h[k][0],h[k][1]);c.closePath()};
- c.beginPath();let prev=corners(0);if(n===1)hull(prev);for(let i=1;i<n;i++){const cu=corners(i);hull(prev.concat(cu));prev=cu}c.fill('nonzero')}
+ c.beginPath();let prev=corners(0);if(n===1)hull(prev);for(let i=1;i<n;i++){const cu=corners(i);hull(prev.concat(cu));prev=cu;if(i%120===0){c.fill('nonzero');c.beginPath()}}c.fill('nonzero')}
 function outlineFill(c,p,rad){if((p.length>>1)<2)return;[p,rad]=decimate(p,rad,Math.max(.3,(rad(0,1,0)||1)*.25));const n=p.length>>1;if(n<2)return;const L=[],Rr=[],cap=[];let tx=1,ty=0;const cum=cumLen(p),win=Math.max(.5,Math.min(cum[n-1]*.08,rad(0)*1.2));let ia=0,ib=0;
  for(let i=0;i<n;i++){while(ia<i&&cum[ia]<cum[i]-win)ia++;while(ib<n-1&&cum[ib]<cum[i]+win)ib++;const a=Math.min(ia,Math.max(0,i-1)),b=Math.max(ib,Math.min(n-1,i+1));let dx=p[2*b]-p[2*a],dy=p[2*b+1]-p[2*a+1];const d=Math.hypot(dx,dy);if(d>1e-6){dx/=d;dy/=d;if(i>0&&dx*tx+dy*ty<.2)cap.push(i);tx=dx;ty=dy}
   const r=rad(i,tx,ty),x=p[2*i],y=p[2*i+1];L.push(x-ty*r,y+tx*r);Rr.push(x+ty*r,y-tx*r)}
@@ -903,6 +913,7 @@ const SELK=new Set(['lasso','selbox','seltap','xf','xfmove']);
 live.addEventListener('pointermove',e=>{
  if(pts.has(e.pointerId))pts.set(e.pointerId,pos(e));
  if(!gest){if(e.pointerType==='mouse'||e.pointerType==='pen'){hover=pos(e);req()}return}
+ if(e.pointerType==='mouse'&&e.buttons===0&&pts.has(e.pointerId)){endP(e);return} // the release got lost: finish now instead of hanging on
  const p=pos(e);
  if(gest.eh&&gest.d0&&Math.hypot(p.x-gest.d0.x,p.y-gest.d0.y)>9){clearTimeout(gest.eh);gest.eh=0}
  if(gest.k==='eye'){eyeMove(p);return}
@@ -947,7 +958,7 @@ if(gest.k==='symc'||gest.k.startsWith('vp')){guideMove(gest,p);return}
  if(gest.k==='scale'){const w=toW(p.x,p.y),s=Math.max(.03,Math.hypot(w.x-gest.o.x,w.y-gest.o.y)/gest.d0),k=s/gest.s;gest.s=s;for(const it of fr().items)if(sel.includes(it.id))scaleIt(it,gest.o.x,gest.o.y,k);gest.read={x:p.x,y:p.y,t:Math.round(s*100)+'%'};req(true);return}
  if(gest.k==='marquee'){gest.b=p;req()}});
 live.addEventListener('pointerleave',()=>{if(hover&&!gest){hover=null;req()}});
-function endP(e){pts.delete(e.pointerId);
+function endP(e){pts.delete(e.pointerId);try{if(live.hasPointerCapture&&live.hasPointerCapture(e.pointerId))live.releasePointerCapture(e.pointerId)}catch(_){}
  if(multi&&!pts.size){const m=multi;multi=null;if(!m.moved&&e.timeStamp-m.t0<320){if(m.n>=4)toggleZen();else if(m.n===3)redo();else if(m.n===2)undo()}}
  if(!gest){if(!pts.size)waitUp=false;return}
  const g=gest;if(g.eh)clearTimeout(g.eh);
@@ -975,7 +986,7 @@ function endP(e){pts.delete(e.pointerId);
 live.addEventListener('pointerup',endP);
 live.addEventListener('pointercancel',e=>{if(gest&&(gest.k==='draw'||gest.k==='shape')&&cur&&cur.p.length<6)cur=null;endP(e)});
 function finishStrokeNow(){if(!gest||!cur||(gest.k!=='draw'&&gest.k!=='shape'))return;const id=[...pts.keys()][0];endP({pointerId:id,timeStamp:performance.now(),pointerType:gest.pen?'pen':'touch'})}
-window.addEventListener('blur',finishStrokeNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')finishStrokeNow()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')finishStrokeNow()});
 live.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
 live.addEventListener('wheel',e=>{e.preventDefault();const p=pos(e),w=toW(p.x,p.y);
