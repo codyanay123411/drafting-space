@@ -643,6 +643,16 @@ function sweepFill(c,p,rad){if(!(p.length>>1))return;{let mx=0;for(let i=0;i<p.l
    poly([x0,y0,ax,ay,bx,by,x1,y1])}}
  for(let i=1;i<n-1;i++)if(sharp[i])circ(i);
  if(n>1)circ(n-1);c.fill('nonzero')}
+// flat calligraphy nib swept along the line: every piece is a convex shape wound the same way,
+// so reversals, loops and crossings stay solid (no holes, no thin slivers)
+function nibFill(c,p,w,na,prf){const n0=p.length>>1;if(!n0)return;let rad=i=>prf(i);[p,rad]=decimate(p,rad,Math.max(.25,w*.12));const n=p.length>>1;
+ const m_=c.getTransform(),sc=Math.hypot(m_.a,m_.b)||1,ux=Math.cos(na),uy=Math.sin(na),th=Math.max(w*.07,.7/sc);
+ const corners=i=>{const k=w/2*rad(i),x=p[2*i],y=p[2*i+1],hx=ux*k,hy=uy*k,tx=-uy*th,ty=ux*th;return[x+hx+tx,y+hy+ty,x+hx-tx,y+hy-ty,x-hx-tx,y-hy-ty,x-hx+tx,y-hy+ty]};
+ const hull=q=>{const P=[];for(let k=0;k<q.length;k+=2)P.push([q[k],q[k+1]]);P.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];
+  for(const v of P){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],v)<=0)lo.pop();lo.push(v)}for(let k=P.length-1;k>=0;k--){const v=P[k];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],v)<=0)up.pop();up.push(v)}
+  const h=lo.slice(0,-1).concat(up.slice(0,-1));let A=0;for(let k=0;k<h.length;k++){const a=h[k],b=h[(k+1)%h.length];A+=a[0]*b[1]-b[0]*a[1]}if(A<0)h.reverse();
+  c.moveTo(h[0][0],h[0][1]);for(let k=1;k<h.length;k++)c.lineTo(h[k][0],h[k][1]);c.closePath()};
+ c.beginPath();let prev=corners(0);if(n===1)hull(prev);for(let i=1;i<n;i++){const cu=corners(i);hull(prev.concat(cu));prev=cu}c.fill('nonzero')}
 function outlineFill(c,p,rad){if((p.length>>1)<2)return;[p,rad]=decimate(p,rad,Math.max(.3,(rad(0,1,0)||1)*.25));const n=p.length>>1;if(n<2)return;const L=[],Rr=[],cap=[];let tx=1,ty=0;const cum=cumLen(p),win=Math.max(.5,Math.min(cum[n-1]*.08,rad(0)*1.2));let ia=0,ib=0;
  for(let i=0;i<n;i++){while(ia<i&&cum[ia]<cum[i]-win)ia++;while(ib<n-1&&cum[ib]<cum[i]+win)ib++;const a=Math.min(ia,Math.max(0,i-1)),b=Math.max(ib,Math.min(n-1,i+1));let dx=p[2*b]-p[2*a],dy=p[2*b+1]-p[2*a+1];const d=Math.hypot(dx,dy);if(d>1e-6){dx/=d;dy/=d;if(i>0&&dx*tx+dy*ty<.2)cap.push(i);tx=dx;ty=dy}
   const r=rad(i,tx,ty),x=p[2*i],y=p[2*i+1];L.push(x-ty*r,y+tx*r);Rr.push(x+ty*r,y-tx*r)}
@@ -656,36 +666,38 @@ const SPR=new Map();
 function airSprite(col,px){px=Math.max(4,Math.min(256,Math.ceil(px)));const k=col+'|'+px;let s=SPR.get(k);if(s)return s;
  s=document.createElement('canvas');s.width=s.height=px*2;const g=s.getContext('2d'),gr=g.createRadialGradient(px,px,0,px,px,px);gr.addColorStop(0,rgba(col,.25));gr.addColorStop(.5,rgba(col,.125));gr.addColorStop(1,rgba(col,0));g.fillStyle=gr;g.fillRect(0,0,px*2,px*2);
  if(SPR.size>64)SPR.clear();SPR.set(k,s);return s}
+function dejit(p,gap){const n=p.length>>1;if(n<3)return p;const q=[p[0],p[1]];for(let i=1;i<n-1;i++){const k=q.length;if(Math.hypot(p[2*i]-q[k-2],p[2*i+1]-q[k-1])>=gap)q.push(p[2*i],p[2*i+1])}
+ const k=q.length;if(k>2&&Math.hypot(p[2*n-2]-q[k-2],p[2*n-1]-q[k-1])<gap*.5)q.length=k-2;q.push(p[2*n-2],p[2*n-1]);return q}
 function paintStroke(c,it){
  const p=it.p,w=it.w,col=it.c||'#000',n=p.length>>1,pw=it.pw,b=it.t==='erase'?'marker':it.b;
  c.strokeStyle=col;c.fillStyle=col;c.lineCap='round';c.lineJoin='round';
  const pr=i=>pw&&pw[i]!=null?pw[i]:.6,A=c.globalAlpha,tm=it.tl&&it.tl.length?it.tl.reduce((s,v)=>s+v,0)/it.tl.length:0;
+ const M_=c.getTransform(),SC=Math.hypot(M_.a,M_.b)||1,gr=(lo,hi)=>clamp(w*lo,.35/SC,hi/SC),pd=dejit(p,Math.max(.25,w*.12)); // grain size in screen px stays fine at any brush size
  switch(b){
  case'pen':
   if(n===1){c.beginPath();c.arc(p[0],p[1],w*(.25+.95*pr(0))/2,0,7);c.fill();break}
   sweepFill(c,p,i=>w*(.25+.95*pr(i))/2);break;
- case'pencil':{c.globalAlpha=A*.78*(1-.4*tm);c.lineWidth=w*.8*(1+1.5*tm);smoothPath(c,p);c.stroke();c.globalAlpha=A*.42;const R=mulberry(seedOf(it.id||'x')),sp=1+1.8*tm;
-  walk(p,Math.max(w*.35,.3),(x,y)=>{for(let k=0;k<3+Math.round(tm*3);k++){const a=R()*6.283,r=R()*w*.75*sp,s=w*(.12+R()*.16);c.fillRect(x+Math.cos(a)*r-s/2,y+Math.sin(a)*r-s/2,s,s)}});c.globalAlpha=A;break}
- case'marker':c.lineWidth=w;smoothPath(c,p);c.stroke();break;
- case'hl':c.lineWidth=w;c.lineCap='butt';smoothPath(c,p);c.stroke();if(n===1){c.fillRect(p[0]-w/2,p[1]-w/2,w,w)}break;
- case'cal':{if(n===1){c.beginPath();c.arc(p[0],p[1],w*.3,0,7);c.fill();break}
-  outlineFill(c,p,(i,tx,ty)=>w*(.14+.86*Math.abs(Math.sin(Math.atan2(ty,tx)-(it.na??Math.PI/4))))*(pw?.55+.6*pr(i):1)/2);break}
+ case'pencil':{c.globalAlpha=A*.78*(1-.4*tm);c.lineWidth=w*.8*(1+1.5*tm);smoothPath(c,pd);c.stroke();c.globalAlpha=A*.42;const R=mulberry(seedOf(it.id||'x')),sp=1+1.8*tm,gs=gr(.12,1.6),cnt=clamp(Math.round(w*SC/2.5),3,40)+Math.round(tm*3);
+  walk(p,Math.max(w*.35,.3,1.2/SC),(x,y)=>{for(let k=0;k<cnt;k++){const a=R()*6.283,r=R()*w*.5*sp,s2=gs*(.6+R()*.8);c.fillRect(x+Math.cos(a)*r-s2/2,y+Math.sin(a)*r-s2/2,s2,s2)}});c.globalAlpha=A;break}
+ case'marker':c.lineWidth=w;smoothPath(c,pd);c.stroke();break;
+ case'hl':{c.lineWidth=w;c.lineCap='butt';const q=dejit(p,Math.max(.25,w*.3));smoothPath(c,q);c.stroke()}if(n===1){c.fillRect(p[0]-w/2,p[1]-w/2,w,w)}break;
+ case'cal':{nibFill(c,p,w,it.na??Math.PI/4,i=>pw?.55+.6*pr(i):1);break}
  case'air':{const r=w/2*(1+tm),m=c.getTransform(),sp=airSprite(col,r*Math.hypot(m.a,m.b));
   walk(p,Math.max(r*.3,.5),(x,y)=>c.drawImage(sp,x-r,y-r,2*r,2*r));break}
- case'chalk':{const R=mulberry(seedOf(it.id||'x'));c.globalAlpha=A*.6;
-  walk(p,Math.max(w*.18,.3),(x,y)=>{for(let k=0;k<9;k++){const a=R()*6.283,r=Math.sqrt(R())*w/2*(1+tm*1.2),s=w*(.05+R()*.1);c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s,s)}});c.globalAlpha=A;break}
+ case'chalk':{const R=mulberry(seedOf(it.id||'x')),gs=gr(.08,2.2),cnt=clamp(Math.round(w*SC/1.6),6,70);c.globalAlpha=A*.6;
+  walk(p,Math.max(w*.18,.3,1/SC),(x,y)=>{for(let k=0;k<cnt;k++){const a=R()*6.283,r=Math.sqrt(R())*w/2*(1+tm*1.2),s2=gs*(.5+R());c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s2,s2)}});c.globalAlpha=A;break}
  case'bpen':{if(n===1){c.beginPath();c.arc(p[0],p[1],w*.3,0,7);c.fill();break}let L=0;const cum=[0];for(let i=1;i<n;i++){L+=Math.hypot(p[2*i]-p[2*i-2],p[2*i+1]-p[2*i-1]);cum.push(L)}const off=it._off||0,tp=(it._open||off?w*5:Math.min(L*.3,w*5))||1;
   sweepFill(c,p,i=>{const e=Math.min(1,(off+cum[i])/tp,it._open?1:(L-cum[i])/tp);return w*(.06+.94*Math.sqrt(Math.max(0,e)))*(.35+.75*pr(i))/2});break}
  case'water':{const R=mulberry(seedOf(it.id||'x'));c.lineCap='round';c.lineJoin='round';
-  for(let k=0;k<5;k++){c.globalAlpha=A*.13;c.lineWidth=w*(.55+k*.11+R()*.06);smoothPath(c,p.map((v,i)=>v+(R()-.5)*w*.08));c.stroke()}
+  for(let k=0;k<5;k++){c.globalAlpha=A*.13;c.lineWidth=w*(.55+k*.11+R()*.06);smoothPath(c,pd.map((v,i)=>v+(R()-.5)*w*.08));c.stroke()}
   c.globalAlpha=A*.22;walk(p,Math.max(w*.25,.4),(x,y)=>{for(let k=0;k<3;k++){const a=R()*6.283,r=(.3+R()*.2)*w,s=w*(.03+R()*.05);c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s,s)}});c.globalAlpha=A;break}
- case'gouache':{c.lineWidth=w;smoothPath(c,p);c.stroke();const R=mulberry(seedOf(it.id||'x')),[cr,cg,cb]=hexRgb(col);for(let k=0;k<6;k++){const off=(R()-.5)*w*.8,sh=(R()-.5)*50,tint=`rgb(${clamp(cr+sh,0,255)|0},${clamp(cg+sh,0,255)|0},${clamp(cb+sh,0,255)|0})`;
-  c.strokeStyle=tint;c.globalAlpha=A*(.25+R()*.3);c.lineWidth=w*(.04+R()*.08);c.beginPath();let first=true;for(let i=0;i<n;i+=1){const a=Math.max(0,i-1),b2=Math.min(n-1,i+1);let dx=p[2*b2]-p[2*a],dy=p[2*b2+1]-p[2*a+1];const d=Math.hypot(dx,dy)||1;const x=p[2*i]-dy/d*off,y=p[2*i+1]+dx/d*off;first?c.moveTo(x,y):c.lineTo(x,y);first=false}c.stroke()}c.globalAlpha=A;c.strokeStyle=col;break}
- case'crayon':{const R=mulberry(seedOf(it.id||'x'));c.globalAlpha=A*.85;walk(p,Math.max(w*.1,.25),(x,y,i)=>{const pp=.55+.5*pr(i|0);for(let k=0;k<7;k++){const a=R()*6.283,r=Math.sqrt(R())*w/2*pp,s=w*(.06+R()*.07);if(R()<.18)continue;c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s,s*.6)}});c.globalAlpha=A;break}
- case'spray':{const R=mulberry(seedOf(it.id||'x'));walk(p,Math.max(w*.08,.3),(x,y,i)=>{const pp=.4+.8*pr(i|0);for(let k=0;k<10;k++){const a=R()*6.283,r=Math.pow(R(),.7)*w/2*(1+tm),s=Math.max(.25,w*.025*(.5+R()));c.globalAlpha=A*(.25+.6*pp*R());c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s,s)}});c.globalAlpha=A;break}
+ case'gouache':{c.lineWidth=w;smoothPath(c,pd);c.stroke();const R=mulberry(seedOf(it.id||'x')),[cr,cg,cb]=hexRgb(col),m=pd.length>>1;for(let k=0;k<5;k++){const off=(R()-.5)*w*.7,sh=(R()-.5)*44,tint=`rgb(${clamp(cr+sh,0,255)|0},${clamp(cg+sh,0,255)|0},${clamp(cb+sh,0,255)|0})`;
+  c.strokeStyle=tint;c.globalAlpha=A*(.12+R()*.16);c.lineWidth=Math.max(.3/SC,w*(.05+R()*.07));const q=[];for(let i=0;i<m;i++){const a=Math.max(0,i-1),b2=Math.min(m-1,i+1);let dx=pd[2*b2]-pd[2*a],dy=pd[2*b2+1]-pd[2*a+1];const d=Math.hypot(dx,dy)||1;q.push(pd[2*i]-dy/d*off,pd[2*i+1]+dx/d*off)}smoothPath(c,q);c.stroke()}c.globalAlpha=A;c.strokeStyle=col;break}
+ case'crayon':{const R=mulberry(seedOf(it.id||'x')),gs=gr(.07,2),cnt=clamp(Math.round(w*SC/1.3),7,90);c.globalAlpha=A*.85;walk(p,Math.max(w*.1,.25,1/SC),(x,y,i)=>{const pp=.55+.5*pr(i|0);for(let k=0;k<cnt;k++){const a=R()*6.283,r=Math.sqrt(R())*w/2*pp,s2=gs*(.7+R()*.7);if(R()<.18)continue;c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s2,s2*.6)}});c.globalAlpha=A;break}
+ case'spray':{const R=mulberry(seedOf(it.id||'x'));walk(p,Math.max(w*.08,.3,1/SC),(x,y,i)=>{const pp=.4+.8*pr(i|0),cnt=clamp(Math.round(w*SC/4),6,60);for(let k=0;k<cnt;k++){const a=R()*6.283,r=Math.pow(R(),.7)*w/2*(1+tm),s=clamp(w*.025,.35/SC,1.8/SC)*(.5+R());c.globalAlpha=A*(.25+.6*pp*R());c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s,s)}});c.globalAlpha=A;break}
  case'soft':{const r=w/2,m=c.getTransform(),sp=softSprite(col,r*Math.hypot(m.a,m.b));walk(p,Math.max(r*.18,.4),(x,y,i)=>{const k=.6+.5*pr(i|0);c.drawImage(sp,x-r*k,y-r*k,2*r*k,2*r*k)});break}
- case'hatch':{c.lineWidth=Math.max(.3,w*.14);c.lineCap='round';const ang=-Math.PI/4+tm*.6,ux=Math.cos(ang),uy=Math.sin(ang);c.beginPath();walk(p,Math.max(w*.32,.5),(x,y,i)=>{const h=w*(.6+.6*pr(i|0));c.moveTo(x-ux*h,y-uy*h);c.lineTo(x+ux*h,y+uy*h)});c.stroke();break}
- case'neon':{const m=c.getTransform(),sc=Math.hypot(m.a,m.b);c.save();c.shadowColor=col;c.shadowBlur=w*2.2*sc;c.lineWidth=w;smoothPath(c,p);c.stroke();c.shadowBlur=w*1.1*sc;c.stroke();c.restore();c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=w*.35;smoothPath(c,p);c.stroke();break}
+ case'hatch':{c.lineWidth=clamp(w*.08,.35/SC,2.4/SC);c.lineCap='round';const ang=-Math.PI/4+tm*.6,ux=Math.cos(ang),uy=Math.sin(ang);c.beginPath();walk(p,Math.max(w*.16,c.lineWidth*2.2),(x,y,i)=>{const h=w*.5*(.55+.5*pr(i|0));c.moveTo(x-ux*h,y-uy*h);c.lineTo(x+ux*h,y+uy*h)});c.stroke();break}
+ case'neon':{const gl=Math.min(w*2.2,10+w*.45);c.save();c.shadowColor=col;c.shadowBlur=gl*SC;c.lineWidth=w;smoothPath(c,pd);c.stroke();c.shadowBlur=gl*.5*SC;c.stroke();c.restore();c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=w*.35;smoothPath(c,pd);c.stroke();break}
  default:c.lineWidth=w;smoothPath(c,p);c.stroke()}}
 function softSprite(col,px){px=Math.max(4,Math.min(256,Math.ceil(px)));const k='s'+col+'|'+px;let s=SPR.get(k);if(s)return s;
  s=document.createElement('canvas');s.width=s.height=px*2;const g=s.getContext('2d'),gr=g.createRadialGradient(px,px,0,px,px,px);gr.addColorStop(0,rgba(col,.45));gr.addColorStop(.45,rgba(col,.3));gr.addColorStop(1,rgba(col,0));g.fillStyle=gr;g.fillRect(0,0,px*2,px*2);
@@ -938,7 +950,9 @@ function endP(e){pts.delete(e.pointerId);
  if(g.k==='filltap'||g.k==='lfill'){fillUp(g);req();return}
  if(g.k==='grad'){gradUp(g);req();return}
  if(g.k==='draw'&&cur){if(!g.quick&&!g.pd&&g.edge==null&&g.raw&&cur.p.length>=2){const n=cur.p.length;const ex=g.raw.x,ey=g.raw.y,lx_=cur.p[n-2],ly=cur.p[n-1],dd=Math.hypot(ex-lx_,ey-ly);
-   if(dd>.6/Z){const st=Math.max(1,Math.ceil(dd*Z/3)),lp=cur.pw?cur.pw[cur.pw.length-1]:0,lt=cur.tl?cur.tl[cur.tl.length-1]:0;for(let k=1;k<=st;k++){cur.p.push(lx_+(ex-lx_)*k/st,ly+(ey-ly)*k/st);if(cur.pw)cur.pw.push(lp);if(cur.tl)cur.tl.push(lt)}}}
+   if(dd>.6/Z){const sm=clamp(S.smooth??.35,0,1),kf=sm?Math.max(.06,1-Math.pow(sm,.55)*.94):1,lp=cur.pw?cur.pw[cur.pw.length-1]:0,lt=cur.tl?cur.tl[cur.tl.length-1]:0;let x=lx_,y=ly;
+    // keep the pen's momentum for a moment, then ease into the real end point
+    for(let k=0;k<200;k++){const tx=ex,ty=ey;x+=(tx-x)*Math.max(kf,.18);y+=(ty-y)*Math.max(kf,.18);cur.p.push(x,y);if(cur.pw)cur.pw.push(lp*(1-.35*Math.min(1,k/12)));if(cur.tl)cur.tl.push(lt);if(Math.hypot(ex-x,ey-y)*Z<.6)break}cur.p.push(ex,ey);if(cur.pw)cur.pw.push(lp*.65);if(cur.tl)cur.tl.push(lt)}}
   const it=tidy(cur);cur=null;commitItems([it,...symCopies(it)],layer(it.L)||curL(),true)}
  else if(g.k==='shape'&&cur){const P0=cur.p,it=tidy(cur);cur=null;if(Math.hypot(P0[2]-P0[0],P0[3]-P0[1])*Z>3){const L=layer(it.L)||curL();
   commitItems([it,...symCopies(it)].flatMap(q=>q.t==='bub'?bubbleItems(q):[q]),L)}}
@@ -1003,8 +1017,25 @@ function loadPend(R){for(const[t,src]of R.pend){if(R.loading.has(t))continue;R.l
   if(c){const g=c.getContext('2d');g.save();g.globalCompositeOperation='destination-over';g.drawImage(im,0,0,TP,TP);g.restore()}else{c=newTile();c.getContext('2d').drawImage(im,0,0,TP,TP);R.tiles.set(t,c)}
   R.pend.delete(t);R.loading.delete(t);lastKey='';req(true)};im.onerror=()=>{R.pend.delete(t);R.loading.delete(t)};im.src=u}).catch(()=>{R.loading.delete(t)})}}
 async function rasReady(R,ms=6000){loadPend(R);const t0=Date.now();while(R.pend.size&&Date.now()-t0<ms)await sleep(60)}
-function drawRaster(x,R,v){if(R.pend.size)loadPend(R);x.imageSmoothingEnabled=true;
- for(const[t,c]of R.tiles){const[tx,ty]=tpos(t),X=tx*TS,Y=ty*TS;if(v&&(X>v.x2||X+TS<v.x1||Y>v.y2||Y+TS<v.y1))continue;x.drawImage(c,X,Y,TS,TS)}}
+// Tiles are placed on whole device pixels so neighbours share an exact edge (no hairline seams).
+// When the view is rotated, tiles are first stitched into one upright image, which is then drawn rotated.
+let RSTITCH=null;
+function drawRaster(x,R,v){if(R.pend.size)loadPend(R);if(!R.tiles.size)return;const m=x.getTransform();
+ const vis=[];for(const[t,c]of R.tiles){const[tx,ty]=tpos(t),X=tx*TS,Y=ty*TS;if(v&&(X>v.x2||X+TS<v.x1||Y>v.y2||Y+TS<v.y1))continue;vis.push([c,X,Y])}if(!vis.length)return;
+ x.save();x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
+ if(Math.abs(m.b)<1e-9&&Math.abs(m.c)<1e-9){x.setTransform(1,0,0,1,0,0);
+  for(const[c,X,Y]of vis){const a1=Math.round(m.a*X+m.e),a2=Math.round(m.a*(X+TS)+m.e),b1=Math.round(m.d*Y+m.f),b2=Math.round(m.d*(Y+TS)+m.f);
+   const l=Math.min(a1,a2),t=Math.min(b1,b2),w=Math.abs(a2-a1),h=Math.abs(b2-b1);if(!w||!h)continue;
+   if(m.a<0||m.d<0){x.save();x.translate(l+(m.a<0?w:0),t+(m.d<0?h:0));x.scale(m.a<0?-1:1,m.d<0?-1:1);x.drawImage(c,0,0,w,h);x.restore()}else x.drawImage(c,l,t,w,h)}
+  x.restore();return}
+ // rotated: stitch upright first
+ let X1=1e12,Y1=1e12,X2=-1e12,Y2=-1e12;for(const[,X,Y]of vis){X1=Math.min(X1,X);Y1=Math.min(Y1,Y);X2=Math.max(X2,X+TS);Y2=Math.max(Y2,Y+TS)}
+ if(v){X1=Math.max(X1,Math.floor(v.x1/TS)*TS);Y1=Math.max(Y1,Math.floor(v.y1/TS)*TS);X2=Math.min(X2,Math.ceil(v.x2/TS)*TS);Y2=Math.min(Y2,Math.ceil(v.y2/TS)*TS)}
+ let k=Math.hypot(m.a,m.b);const lim=4096/Math.max(X2-X1,Y2-Y1);if(k>lim)k=lim;k=Math.min(k,RES);
+ const W_=Math.max(1,Math.ceil((X2-X1)*k)),H_=Math.max(1,Math.ceil((Y2-Y1)*k));if(!RSTITCH)RSTITCH=document.createElement('canvas');if(RSTITCH.width<W_||RSTITCH.height<H_){RSTITCH.width=Math.max(W_,RSTITCH.width);RSTITCH.height=Math.max(H_,RSTITCH.height)}
+ const g=RSTITCH.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W_,H_);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+ for(const[c,X,Y]of vis){const a1=Math.round((X-X1)*k),a2=Math.round((X+TS-X1)*k),b1=Math.round((Y-Y1)*k),b2=Math.round((Y+TS-Y1)*k);if(a2>a1&&b2>b1)g.drawImage(c,a1,b1,a2-a1,b2-b1)}
+ x.drawImage(RSTITCH,0,0,W_,H_,X1,Y1,W_/k,H_/k);x.restore()}
 function rasBounds(R){let b=null;for(const t of new Set([...R.tiles.keys(),...R.pend.keys()])){const[tx,ty]=tpos(t),q={x1:tx*TS,y1:ty*TS,x2:tx*TS+TS,y2:ty*TS+TS};if(!b)b=q;else{b.x1=Math.min(b.x1,q.x1);b.y1=Math.min(b.y1,q.y1);b.x2=Math.max(b.x2,q.x2);b.y2=Math.max(b.y2,q.y2)}}return b}
 // tight bounds (pixel exact) — used for fit / export / transform of a whole layer
 function rasTight(R){let b=null;for(const[t,c]of R.tiles){const[tx,ty]=tpos(t);const d=c.getContext('2d').getImageData(0,0,TP,TP).data;let x1=TP,y1=TP,x2=-1,y2=-1;
