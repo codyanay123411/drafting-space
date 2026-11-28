@@ -262,6 +262,14 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .palsel button{font-size:12px;font-weight:700;color:var(--acc);padding:6px 6px}
 #g-update{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:8;box-shadow:0 8px 26px rgba(0,0,0,.45);height:46px;padding:0 20px}
 #g-update.hide{display:none}
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pcard{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--panel2);text-align:left;min-height:58px;width:100%}
+.pcard[aria-pressed=true]{outline:2px solid var(--acc);background:rgba(76,141,255,.14)}
+.pcard span{display:flex;flex-direction:column;min-width:0}.pcard b{font-size:13px;font-weight:650;color:#fff;line-height:1.25}.pcard small{font-size:11px;color:var(--mute);margin-top:2px;line-height:1.3}
+.pth{flex:none;display:block;border:1.6px solid #c9c9d1;border-radius:3px;background:rgba(255,255,255,.08);margin:0 auto}
+.pcard>.pth{margin:0}.pcard .pth{min-width:4px}.pcard{--box:44px}.pcard>i.pth{box-sizing:border-box}
+.pbox{flex:none;width:44px;height:44px;display:grid;place-items:center}.pcard.inf{margin-bottom:4px}.pth.inf{width:38px;height:28px;display:grid;place-items:center;font-style:normal;font-size:20px;color:#fff;border-style:dashed}
+@media (max-width:420px){.pgrid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -752,7 +760,8 @@ function composeContent(){fit(content);cx_.setTransform(1,0,0,1,0,0);cx_.globalA
  for(const o of onUse){cx_.globalAlpha=o._a;cx_.drawImage(o,0,0)}cx_.globalAlpha=1;
  cx_.globalAlpha=1;stackLayers(content,L=>lcan(L.id))}
 function paintBase(){bx.setTransform(1,0,0,1,0,0);bx.globalAlpha=1;bx.globalCompositeOperation='source-over';bx.fillStyle=C.paper;bx.fillRect(0,0,base.width,base.height);drawGrid(bx);bx.setTransform(1,0,0,1,0,0)}
-function renderBase(){paintBase();
+function renderBase(){renderBase0();drawPageMask(bx)}
+function renderBase0(){paintBase();
  if(fastSnap){bx.setTransform(viewM().multiply(fastSnap.m.inverse()));bx.imageSmoothingQuality='low';bx.drawImage(fastSnap.c,0,0);bx.setTransform(1,0,0,1,0,0);return}
  const key=viewKey();
  if((incr||dirtyL.size)&&key===lastKey){const v=view();
@@ -1480,6 +1489,9 @@ async function fillAt(p){if(fillBusy)return;const L=curL();if(!L||isGroup(L))ret
  const refs=D.layers.filter(l=>l.ref&&shown(l));let srcCv;
  if(refs.length){srcCv=document.createElement('canvas');srcCv.width=w;srcCv.height=h;const g=srcCv.getContext('2d');for(const l of refs){g.globalAlpha=effOp(l);g.drawImage(lcan(l.id),0,0)}}
  else if(S.fillSrc==='layer')srcCv=lcan(L.id);else srcCv=content;
+ if(P.page){const r=pageRect(),q=[toS(r.x1,r.y1),toS(r.x2,r.y1),toS(r.x2,r.y2),toS(r.x1,r.y2)];const inside=(()=>{const c=document.createElement('canvas').getContext('2d');c.beginPath();q.forEach((o,i)=>i?c.lineTo(o.x,o.y):c.moveTo(o.x,o.y));c.closePath();return c.isPointInPath(p.x,p.y)})();
+  if(!inside){toast('Tap inside the page to fill',1400);return}
+  const t=document.createElement('canvas');t.width=w;t.height=h;const g=t.getContext('2d');g.drawImage(srcCv,0,0);g.setTransform(DPR,0,0,DPR,0,0);g.beginPath();g.rect(-4,-4,W+8,H+8);q.forEach((o,i)=>i?g.lineTo(o.x,o.y):g.moveTo(o.x,o.y));g.closePath();g.fillStyle='#000';g.fill('evenodd');srcCv=t}
  const src=srcCv.getContext('2d').getImageData(0,0,w,h),r=floodMask(src,w,h,x,y,S.fillTol??18);if(!r.n)return;
  if(r.n>w*h*.985&&(r.x1<=0&&r.y1<=0&&r.x2>=w-1&&r.y2>=h-1)){S.hintFill=(S.hintFill||0)+1;if(S.hintFill<4)toast('Filled the whole view — close gaps in your lines to fill one shape',2200)}
  const b=dilate(r.m,w,h,{x1:r.x1,y1:r.y1,x2:r.x2,y2:r.y2},Math.max(1,Math.round(1.4*DPR)));
@@ -1607,7 +1619,7 @@ function addPanels(st){if(FLT)commitFloat();const c=centerW(),vw=W/Z,vh=H/Z,ar=s
 function gradStyle(c,g,a,b){const col=S.color;let gr;if(S.gradT==='radial'){gr=c.createRadialGradient(a.x,a.y,0,a.x,a.y,Math.max(.1,Math.hypot(b.x-a.x,b.y-a.y)))}else gr=c.createLinearGradient(a.x,a.y,b.x,b.y);
  gr.addColorStop(0,rgba(col,1));gr.addColorStop(1,S.gradE==='two'&&S.recent.find(x=>x!==col)?S.recent.find(x=>x!==col):rgba(col,0));return gr}
 function selClip(c){if(!SL||SL.all)return;if(SL.poly){c.beginPath();const p=SL.poly;c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.closePath();c.clip();return}}
-function gradRegion(){if(SL&&SL.box&&!SL.all)return SL.box;const v=view();return v}
+function gradRegion(){if(SL&&SL.box&&!SL.all)return SL.box;if(P&&P.page)return pageRect();const v=view();return v}
 function drawGradPreview(c){if(!gest||gest.k!=='grad')return;const{a,b}=gest;worldT(c);c.save();const r=gradRegion();selClip(c);c.globalAlpha=.85;c.fillStyle=gradStyle(c,0,a,b);c.fillRect(r.x1,r.y1,r.x2-r.x1,r.y2-r.y1);c.restore();
  c.setTransform(DPR,0,0,DPR,0,0);const sa=toS(a.x,a.y),sb=toS(b.x,b.y);c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.moveTo(sa.x,sa.y);c.lineTo(sb.x,sb.y);c.stroke();c.strokeStyle='#4c8dff';c.lineWidth=1.5;c.stroke();
  for(const s of[sa,sb]){c.fillStyle='#fff';c.beginPath();c.arc(s.x,s.y,6,0,7);c.fill();c.stroke()}}
@@ -1718,7 +1730,7 @@ function imagePalette(im,k=12){const c=document.createElement('canvas'),s=Math.m
 /* ---------- time-lapse ---------- */
 let TL=[],TLdirty=false,tlT=0,tlLast=0;
 function tlTick(){if(!P||playing)return;clearTimeout(tlT);const wait=Math.max(0,1200-(Date.now()-tlLast));tlT=setTimeout(tlCap,wait)}
-async function tlCap(){if(!P||!D)return;tlLast=Date.now();const F=fr();const b=frameBounds(F);if(!b)return;try{
+async function tlCap(){if(!P||!D)return;tlLast=Date.now();const F=fr();const b=P.page?pageRect():frameBounds(F);if(!b)return;try{
   const cv=renderFrameCanvas(F,b,1,720),blob=await toBlob(cv,'image/jpeg',.72);if(!blob)return;TL.push({b:blob,x1:b.x1,y1:b.y1,x2:b.x2,y2:b.y2});
   if(TL.length>600)TL=TL.filter((_,i)=>i%2===0||i>=TL.length-20);TLdirty=true}catch(_){}}
 async function tlLoad(id){TL=[];TLdirty=false;try{const v=await Store.getKV('tl:'+id);if(Array.isArray(v))TL=v}catch(_){}}
@@ -1727,8 +1739,8 @@ function tlLayout(){const pad=24;let U=null;for(const f of TL){if(!U)U={x1:f.x1,
  U.x1-=pad;U.y1-=pad;U.x2+=pad;U.y2+=pad;return U}
 async function tlBitmaps(){const out=[];for(const f of TL){try{out.push(await createImageBitmap(f.b))}catch(_){out.push(null)}}return out}
 function tlDraw(c,U,s,f,bm){c.fillStyle=C.paper;c.fillRect(0,0,c.canvas.width,c.canvas.height);if(!bm)return;const pad=24;c.drawImage(bm,(f.x1-pad-U.x1)*s,(f.y1-pad-U.y1)*s,(f.x2-f.x1+pad*2)*s,(f.y2-f.y1+pad*2)*s)}
-async function tlFromItems(){const F=fr(),its=F.items,b=frameBounds(F);if(!b||its.length<2)return false;busy('Building a replay from your strokes…');await framesReady([F]);await waitImages(its);
- const N=Math.min(its.length,160),out=[];try{for(let k=1;k<=N;k++){const n=Math.round(k*its.length/N),Fk={...F,items:its.slice(0,n)},fb=frameBounds(Fk)||b;const cv=renderFrameCanvas(Fk,fb,1,720),blob=await toBlob(cv,'image/jpeg',.72);if(blob)out.push({b:blob,x1:fb.x1,y1:fb.y1,x2:fb.x2,y2:fb.y2});if(k%10===0)await sleep(0)}}finally{busy()}
+async function tlFromItems(){const F=fr(),its=F.items,b=P.page?pageRect():frameBounds(F);if(!b||its.length<2)return false;busy('Building a replay from your strokes…');await framesReady([F]);await waitImages(its);
+ const N=Math.min(its.length,160),out=[];try{for(let k=1;k<=N;k++){const n=Math.round(k*its.length/N),Fk={...F,items:its.slice(0,n)},fb=P.page?pageRect():(frameBounds(Fk)||b);const cv=renderFrameCanvas(Fk,fb,1,720),blob=await toBlob(cv,'image/jpeg',.72);if(blob)out.push({b:blob,x1:fb.x1,y1:fb.y1,x2:fb.x2,y2:fb.y2});if(k%10===0)await sleep(0)}}finally{busy()}
  if(out.length<2)return false;TL=out.concat(TL.filter(f=>f.x1!=null).slice(-1));TLdirty=true;tlSave();return true}
 async function openTimelapse(){popKind=null;await tlCap();if(TL.length<3&&fr().items.length>=2){await tlFromItems();toast('Replay rebuilt from your strokes — from now on it records as you draw',2600)}if(TL.length<2)return toast('Draw a little more — the time-lapse records as you work',2200);busy('Loading replay…');const bms=await tlBitmaps();busy();
  const U=tlLayout(),s=Math.min(1,640/Math.max(U.x2-U.x1,U.y2-U.y1)),cw=Math.max(2,Math.round((U.x2-U.x1)*s)),ch=Math.max(2,Math.round((U.y2-U.y1)*s));let i=0,play=true,tm=0;
@@ -1761,7 +1773,7 @@ function refShow(on){REF.on=on;const el=$('#refwin');el.classList.toggle('hide',
 async function refDraw(){if(!REF.on)return;const cv=$('#ref-c'),box=$('#ref-body'),dpr=window.devicePixelRatio||1,w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;cv.width=w*dpr;cv.height=h*dpr;const c=cv.getContext('2d');c.fillStyle=C.paper;c.fillRect(0,0,cv.width,cv.height);
  if(REF.mode==='image'){if(!REF.src){c.fillStyle='#8e8e93';c.font=`600 ${13*dpr}px ${FONT}`;c.textAlign='center';c.fillText('Tap “Image” to pick a picture',cv.width/2,cv.height/2);return}const im=imgFor(REF.src);if(!imgReady(im)){im.addEventListener('load',refDraw,{once:true});return}
   const s=Math.min(cv.width/im.naturalWidth,cv.height/im.naturalHeight);c.drawImage(im,(cv.width-im.naturalWidth*s)/2,(cv.height-im.naturalHeight*s)/2,im.naturalWidth*s,im.naturalHeight*s);return}
- const F=fr(),b=frameBounds(F);if(!b)return;await framesReady([F]);const pad=12,s=Math.min(cv.width/(b.x2-b.x1+pad*2),cv.height/(b.y2-b.y1+pad*2)),ox=(cv.width-(b.x2-b.x1)*s)/2,oy=(cv.height-(b.y2-b.y1)*s)/2;
+ const F=fr(),b=P.page?pageRect():frameBounds(F);if(!b)return;await framesReady([F]);const pad=12,s=Math.min(cv.width/(b.x2-b.x1+pad*2),cv.height/(b.y2-b.y1+pad*2)),ox=(cv.width-(b.x2-b.x1)*s)/2,oy=(cv.height-(b.y2-b.y1)*s)/2;
  const t=document.createElement('canvas');t.width=cv.width;t.height=cv.height;renderFrameTo(t,F,x=>x.setTransform(s,0,0,s,ox-b.x1*s,oy-b.y1*s),null);c.drawImage(t,0,0)}
 function refSoon(){if(!REF.on||REF.mode!=='canvas')return;clearTimeout(refT);refT=setTimeout(refDraw,500)}
 function refInit(){const el=$('#refwin'),hd=$('#ref-hd'),rs=$('#ref-rs');
@@ -1791,6 +1803,32 @@ function openUpdate(){popKind=null;openPop('update','Update Drafting Space',`<p 
   $('#upd-go').onclick=()=>{try{window.AndroidBridge.downloadUpdate(UPD.url);$('#upd-bar').classList.remove('hide');$('#upd-go').disabled=true;$('#upd-go').querySelector('span').textContent='Downloading…'}catch(_){toast('Update failed to start')}}})}
 window.DS_updProgress=p=>{const f=$('#upd-fill');if(f)f.style.width=Math.round(p)+'%';const g=$('#upd-go');if(g&&p>=100){g.disabled=false;g.querySelector('span').textContent='Install'}};
 window.DS_updFailed=m=>{const g=$('#upd-go');if(g){g.disabled=false;g.querySelector('span').textContent='Try again'}toast(m||'Download failed — check your internet',2600)};
+
+/* ---------- canvas sizes ---------- */
+// sizes in real pixels; the page lives in world units (1 unit = 1 px up to 2048 px, larger pages are scaled so paint layers stay light)
+function scrSize(){const d=window.devicePixelRatio||1,a=Math.round(screen.width*d),b=Math.round(screen.height*d);return[a,b]}
+const PAGES=[
+ ['Screens',[['screen','This screen',...scrSize(),'Exactly your display'],['phone','Phone wallpaper',1080,2400,'Most Android phones'],['iphone','iPhone wallpaper',1179,2556,'iPhone 15 / 16'],['ipad','iPad',2048,2732,'iPad Pro 12.9″'],['hd','Desktop HD',1920,1080,'1080p wallpaper / video'],['4k','Desktop 4K',3840,2160,'4K wallpaper / video']]],
+ ['Social',[['dav','Discord avatar',512,512,'Profile picture / server icon'],['dban','Discord banner',600,240,'Profile banner'],['emote','Emote',128,128,'Discord / Twitch emotes'],['igsq','Instagram post',1080,1080,'Square post'],['igp','Instagram portrait',1080,1350,'4:5 post'],['story','Story / TikTok / Reels',1080,1920,'Full-screen vertical'],['ytt','YouTube thumbnail',1280,720,'16:9'],['ytb','YouTube banner',2560,1440,'Channel art'],['xh','X / Twitter header',1500,500,'Profile header']]],
+ ['Print & art',[['a4','A4',2480,3508,'300 dpi print'],['letter','US Letter',2550,3300,'300 dpi print'],['comic','Comic page',1988,3075,'US comic, 300 dpi'],['webtoon','Webtoon panel',800,1280,'Vertical scroll comics'],['sq','Square sketch',2048,2048,'All-purpose art']]]];
+function mkPage(n,w,h){w=clamp(Math.round(w),16,16384);h=clamp(Math.round(h),16,16384);return{n,w,h,s:Math.max(1,Math.max(w,h)/2048)}}
+function pageRect(){const p=P.page,w=p.w/p.s,h=p.h/p.s;return{x1:-w/2,y1:-h/2,x2:w/2,y2:h/2}}
+function drawPageMask(c){if(!P||!P.page||!D)return;const r=pageRect(),q=[toS(r.x1,r.y1),toS(r.x2,r.y1),toS(r.x2,r.y2),toS(r.x1,r.y2)];c.save();c.setTransform(DPR,0,0,DPR,0,0);
+ const poly=()=>{c.moveTo(q[0].x,q[0].y);for(let k=1;k<4;k++)c.lineTo(q[k].x,q[k].y);c.closePath()};
+ c.beginPath();c.rect(-2,-2,W+4,H+4);poly();c.fillStyle=P.paper==='dark'?'#08080a':'#cfcdc7';c.fill('evenodd');
+ c.beginPath();poly();c.strokeStyle=P.paper==='dark'?'rgba(255,255,255,.14)':'rgba(0,0,0,.22)';c.lineWidth=1;c.stroke();c.restore()}
+function pageThumb(w,h){const k=38/Math.max(w,h);return`<i class="pbox"><i class="pth" style="width:${Math.max(5,w*k)}px;height:${Math.max(5,h*k)}px"></i></i>`}
+function openCanvasPicker(change){popKind=null;const cur=change&&P?P.page:undefined;
+ const card=(id,n,w,h,sub,on)=>`<button class="pcard" data-pg="${id}" aria-pressed="${!!on}">${pageThumb(w,h)}<span><b>${esc(n)}</b><small>${w} × ${h}${sub?' · '+esc(sub):''}</small></span></button>`;
+ openPop('canvas',change?'Canvas size':'New canvas',`<button class="pcard inf" data-pg="inf" aria-pressed="${change&&!cur}"><i class="pbox"><i class="pth inf">∞</i></i><span><b>Infinite</b><small>No edges — draw anywhere, as big as you like</small></span></button>
+ ${PAGES.map(([g,l])=>`<div class="sec">${esc(g)}</div><div class="pgrid">${l.map(([id,n,w,h,sub])=>card(id,n,w,h,sub,cur&&cur.n===n&&cur.w===w&&cur.h===h)).join('')}</div>`).join('')}
+ <div class="sec">Custom</div><div class="row" style="gap:8px"><input class="txtin" id="pg-w" inputmode="numeric" placeholder="Width" value="${cur?cur.w:1500}" style="flex:1;min-width:0"><span style="color:var(--mute)">×</span><input class="txtin" id="pg-h" inputmode="numeric" placeholder="Height" value="${cur?cur.h:1500}" style="flex:1;min-width:0"><button class="pill" id="pg-sw" title="Swap width and height">⇄</button><button class="pill pri" id="pg-go">${change?'Apply':'Create'}</button></div>
+ <p style="color:var(--mute);font-size:12px;margin:10px 2px 0">Sizes are in pixels — exports come out exactly this size.${change?' Your drawing stays put; anything outside the new edges is just hidden.':''}</p>`,b=>{
+  const go=page=>{if(change){P.page=page||null;if(!P.page)delete P.page;closePop();lastKey='';fitAll();markDirty();refreshPanels(true);toast(page?page.n+' · '+page.w+' × '+page.h:'Infinite canvas',1400)}else{closePop();createAndOpen(undefined,page||undefined)}};
+  b.querySelectorAll('[data-pg]').forEach(x=>x.onclick=()=>{const id=x.dataset.pg;if(id==='inf')return go(null);for(const[,l]of PAGES)for(const[k,n,w,h]of l)if(k===id)return go(mkPage(n,w,h))});
+  $('#pg-sw').onclick=()=>{const a=$('#pg-w').value;$('#pg-w').value=$('#pg-h').value;$('#pg-h').value=a};
+  for(const i of[$('#pg-w'),$('#pg-h')])i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#pg-go').click()});
+  $('#pg-go').onclick=()=>{const w=parseInt($('#pg-w').value,10),h=parseInt($('#pg-h').value,10);if(!(w>=16&&h>=16&&w<=16384&&h<=16384))return toast('Use a size between 16 and 16384 pixels',2000);go(mkPage('Custom',w,h))}})}
 
 /* ---------- text options ---------- */
 function openTextOpts(){openPop('text','Text',`<div class="grid2" style="grid-template-columns:repeat(2,1fr)">${Object.entries(FONTS).map(([k,[n,f]])=>`<button class="bcard" data-f="${k}" aria-pressed="${k===(S.textF||'sans')}" style="font-family:${esc(f)};font-size:17px;font-weight:600;align-items:center;padding:12px 4px">${esc(n)}</button>`).join('')}</div>
@@ -2081,7 +2119,7 @@ $('#undo').onclick=undo;$('#redo').onclick=redo;
 $('#b-fit').onclick=()=>fitAll();
 $('#zoom').addEventListener('click',e=>{e.stopPropagation();const had=ROT;zoomTo(1,true);if(had)toast('Straightened · 100%',900)});
 function zoomTo(z,straight){const c=centerW();Z=z;if(straight)setRot(0);anchor(c,{x:W/2,y:H/2});req(true);saveView()}
-function fitAll(){const b=frameBounds(fr());if(!b){zoomTo(1);return}const pad=80,tw=Math.max(1,b.x2-b.x1),th=Math.max(1,b.y2-b.y1);
+function fitAll(){const b=P&&P.page?pageRect():frameBounds(fr());if(!b){zoomTo(1);return}const pad=80,tw=Math.max(1,b.x2-b.x1),th=Math.max(1,b.y2-b.y1);
  Z=clamp(Math.min((W-pad*2)/tw,(H-pad*2-120)/th),.03,6);setRot(0);cam={x:(b.x1+b.x2)/2-W/2/Z,y:(b.y1+b.y2)/2-H/2/Z};req(true);saveView()}
 $('#ttl').onclick=e=>{if(e.target.id==='zoom')return;renameSheet(P,()=>{$('#ttl-n').textContent=P.name})};
 function renameSheet(rec,done){openPop('rename','Rename',`<input class="txtin" id="rn" value="${esc(rec.name)}" maxlength="60" aria-label="Name"><button class="pill pri" id="rn-ok" style="width:100%;margin-top:10px">Save name</button>`,()=>{const i=$('#rn');setTimeout(()=>{i.focus();i.select()},50);
@@ -2090,7 +2128,7 @@ function renameSheet(rec,done){openPop('rename','Rename',`<input class="txtin" i
 /* ---------- menu (wrench) & insert ---------- */
 $('#b-menu').onclick=()=>openPop('menu','Actions',`<div class="sec" style="margin-top:4px">Share & export</div><div class="list">
  ${item('m-png','png','Image (PNG)','This frame, cropped to your drawing')}${item('m-pdf','pdf','PDF document',D.frames.length>1?'One page per frame':'Your whole canvas')}${item('m-gif','gif','Animated GIF',D.frames.length>1?D.frames.length+' frames':'Add animation frames first','',D.frames.length>1?'':'disabled')}${item('m-bak','backup','Backup file','Everything in this project, to restore anywhere')}</div>
- <div class="sec">View</div><div class="list">${item('m-fit','fit','Fit drawing to screen')}${item('m-100','grid','Actual size (100%)')}</div>
+ <div class="sec">View</div><div class="list">${item('m-size','fit','Canvas size',P.page?P.page.n+' · '+P.page.w+' × '+P.page.h+' px':'Infinite')}${item('m-fit','fit','Fit drawing to screen')}${item('m-100','grid','Actual size (100%)')}</div>
  <div class="sec">Image</div><div class="list">${item('m-adj','adjust','Adjustments','Hue, brightness, levels, blur, sharpen, noise…')}${item('m-tl','timelapse','Time-lapse replay','Watch this drawing come together · export a video')}${item('m-ref','image','Reference window','A floating view of your canvas or a photo')}${item('m-comic','comic','Comic panels','Lay out a page of panels')}</div>
  <div class="sec">Canvas</div><div class="list">${item('m-flip','fliph','Flip canvas','Mirror the view to check proportions (H)')}${item('m-zen','hide','Hide interface','Full-screen drawing (Tab · four-finger tap)')}</div>
  <div class="sec">Pen & tablet</div><div class="list">${item('m-pen','pen','Pen pressure & buttons','Pressure curve, test pad, what the pen buttons do')}${item('m-deco','tablet','Set up XP-Pen Deco 01 V3','Express key layout + driver steps')}${item('m-keys','key','Keyboard shortcuts')}</div>
@@ -2099,7 +2137,7 @@ $('#b-menu').onclick=()=>openPop('menu','Actions',`<div class="sec" style="margi
  $('#m-adj').onclick=openAdjustMenu;$('#m-tl').onclick=openTimelapse;$('#m-ref').onclick=()=>{closePop();refShow(true)};$('#m-comic').onclick=openComic;
  $('#m-flip').onclick=()=>{closePop();flipView()};$('#m-zen').onclick=()=>{closePop();toggleZen()};$('#m-pen').onclick=()=>{popKind=null;openPenSettings()};$('#m-deco').onclick=()=>{popKind=null;openDecoGuide()};$('#m-keys').onclick=()=>{popKind=null;openKeys()};
  $('#m-png').onclick=()=>{closePop();exportPNG()};$('#m-pdf').onclick=()=>{closePop();exportPDF()};$('#m-gif').onclick=()=>{closePop();exportGIF()};$('#m-bak').onclick=()=>{closePop();exportBackup(P)};
- $('#m-fit').onclick=()=>{closePop();fitAll()};$('#m-100').onclick=()=>{closePop();zoomTo(1)};bindTog('m-finger',v=>{S.fingerDraw=v;saveSettings()});
+ $('#m-size').onclick=()=>openCanvasPicker(true);$('#m-fit').onclick=()=>{closePop();fitAll()};$('#m-100').onclick=()=>{closePop();zoomTo(1)};bindTog('m-finger',v=>{S.fingerDraw=v;saveSettings()});
  $('#m-help').onclick=showHelp;const mu=$('#m-upd');if(mu)mu.onclick=()=>{closePop();checkUpdate(true)};const mi=$('#m-inst');if(mi)mi.onclick=()=>{closePop();installApp()}});
 function showHelp(){popKind=null;openPop('help','Gestures & tips',`<div style="line-height:1.55;font-size:13.5px">
  <p><b>Two fingers:</b> pinch to zoom, drag to move. <b>Tap with two fingers</b> to undo, <b>three fingers</b> to redo.</p>
@@ -2233,7 +2271,7 @@ function saveView(){markDirty(true)}
 async function flushSave(){clearTimeout(saveT);if(!P)return;try{await saveRasters()}catch(_){}if(!P)return;P.doc=D;P.view={cam:{...cam},Z,R:ROT,cl,cf,ruler:{...ruler},prot:{...prot},sym:{...SYM},persp:{...PSP,v:PSP.v.map(q=>({...q}))}};tlSave();
  try{await Store.putProject(P);setStatus(Sync.on?'Saved':ANDROID?'Saved on this phone':'Saved on this device')}catch(e){setStatus('Not saved — device storage full?')}
  if(dirtyContent){dirtyContent=false;Sync.soon()}}
-function makeThumb(){if(!P||!D)return;try{const F=fr(),b=frameBounds(F);let cv;
+function makeThumb(){if(!P||!D)return;try{const F=fr(),b=P.page?pageRect():frameBounds(F);let cv;
  if(!b){P.thumb='';}else{cv=renderFrameCanvas(F,b,1,360);const t=document.createElement('canvas'),k=Math.min(1,360/cv.width,270/cv.height);
   t.width=360;t.height=270;const c=t.getContext('2d');c.fillStyle=C.paper;c.fillRect(0,0,360,270);const w=cv.width*Math.min(360/cv.width,270/cv.height),h=cv.height*Math.min(360/cv.width,270/cv.height);c.drawImage(cv,(360-w)/2,(270-h)/2,w,h);P.thumb=t.toDataURL('image/jpeg',.72)}
  markDirty(true)}catch(_){}}
@@ -2303,10 +2341,10 @@ function renderGallery(){
  g.innerHTML=`<div class="card new" id="g-newcard" role="button" tabindex="0"><div class="th">${svg('plus')}<span style="font-weight:650">New canvas</span></div><div class="nm"><div><b>&nbsp;</b></div></div></div>`+
   list.map(p=>`<div class="card" data-id="${esc(p.id)}" role="button" tabindex="0"><div class="th${p.paper==='dark'?' dark':''}">${p.thumb&&p.thumb.startsWith('data:image/')?`<img src="${esc(p.thumb)}" alt="">`:`<span style="color:#aaa">${svg('paper')}</span>`}</div><div class="nm"><div><b>${esc(p.name)}</b><span>${fmtDate(p.at)}${p.folder&&S.folder==='all'?' · '+esc((FOLD.find(x=>x.id===p.folder)||{}).name||''):''}</span></div><button class="more" aria-label="Options for ${esc(p.name)}">${svg('dots')}</button></div></div>`).join('')+
   (list.length?'':`<div class="empty">${PROJ.length?'This folder is empty — open a project’s ⋯ menu to move it here.':'Start with a new canvas, or scan a document with Import.'}</div>`);
- $('#g-newcard').onclick=()=>createAndOpen();
+ $('#g-newcard').onclick=()=>openCanvasPicker();
  g.querySelectorAll('.card[data-id]').forEach(c=>{const id=c.dataset.id;c.onclick=e=>{if(e.target.closest('.more'))return;openProject(id)};
   c.querySelector('.more').onclick=e=>{e.stopPropagation();projectSheet(PROJ.find(p=>p.id===id))}})}
-async function createAndOpen(name){const rec=newRecord(name||nextName(),S.folder==='all'?'':S.folder);await Store.putProject(rec);await openProject(rec.id);Sync.soon();return rec}
+async function createAndOpen(name,page){const rec=newRecord(name||nextName(),S.folder==='all'?'':S.folder);if(page)rec.page=page;await Store.putProject(rec);await openProject(rec.id);Sync.soon();return rec}
 function nextName(){let n=1;while(PROJ.some(p=>p.name==='Untitled '+n))n++;return'Untitled '+n}
 function projectSheet(p){if(!p)return;openPop('proj',p.name,`<div class="list">${item('p-open','grid','Open')}${item('p-ren','edit','Rename')}${item('p-move','folder','Move to folder')}${item('p-dup','dup','Duplicate')}${item('p-bak','backup','Save backup file','Move it to another device or keep it safe')}${item('p-del','trash','Delete','','style="color:var(--danger)"')}</div>`,()=>{
  $('#p-open').onclick=()=>{closePop();openProject(p.id)};
@@ -2323,7 +2361,7 @@ function folderSheet(f,done){openPop('folder',f?'Folder':'New folder',`<input cl
  $('#fd-ok').onclick=async()=>{const n=i.value.trim();if(!n)return toast('Type a name');let nf=f;if(f)f.name=n;else{nf={id:newId(),name:n};FOLD.push(nf);S.folder=nf.id;saveSettings()}await saveFolders();closePop();renderGallery();done&&done(nf)};
  const d=$('#fd-del');if(d)d.onclick=async()=>{FOLD=FOLD.filter(x=>x.id!==f.id);for(const p of PROJ.filter(p=>p.folder===f.id)){const rec=await Store.getProject(p.id);rec.folder='';rec.at=Date.now();await Store.putProject(rec)}S.folder='all';saveSettings();await saveFolders();closePop();renderGallery()}})}
 async function saveFolders(){await Store.setKV('folders',{list:FOLD,at:Date.now()});Sync.soon(1000)}
-$('#g-new').onclick=()=>createAndOpen();
+$('#g-new').onclick=()=>openCanvasPicker();
 $('#g-import').onclick=()=>openPop('gimport','Import',`<div class="list">${item('gi-art','layers','From another drawing app','ibisPaint, Procreate, Photoshop, Krita… keeps layers')}${item('gi-scan','camera','Scan document','Use the camera — straighten & clean up pages')}${item('gi-scanp','scan','Scan from a photo','Straighten a photo you already took')}${item('gi-photo','image','Photo or image')}${item('gi-pdf','pdf','PDF file','Every page lands on the canvas')}${item('gi-bak','backup','Open a backup file','A .drafting file from another device')}</div>`,()=>{
  const go=(inp,fn,nm)=>()=>{closePop();pickFiles(inp,async f=>{await createAndOpen(nm(f));fn(f)})};
  const d=new Date().toLocaleDateString([],{month:'short',day:'numeric'});
@@ -2342,7 +2380,7 @@ async function openProject(id){const rec=await Store.getProject(id);if(!rec)retu
  if(ruler.on&&(ruler.x>W||ruler.y>H)){ruler.x=W/2;ruler.y=H*.42}if(prot.on&&(prot.x>W||prot.y>H)){prot.x=W/2;prot.y=H*.62}
  $('#ttl-n').textContent=P.name;setStatus(Sync.on?'Saved':ANDROID?'Saved on this phone':'Saved on this device');setColor(S.color);setTool(S.tool==='eye'?'brush':S.tool);
  $('#undo').disabled=true;$('#redo').disabled=true;changedSel();renderTimeline();req(true);
- if(!v.cam&&D.frames[0].items.length)fitAll()}
+ if(!v.cam&&(D.frames[0].items.length||P.page))fitAll();if(P.page&&!v.cam)toast(P.page.n+' · '+P.page.w+' × '+P.page.h,1800)}
 async function reopenFromStore(){const rec=await Store.getProject(P.id);if(!rec)return;RAS.clear();SL=null;FLT=null;const keep={cam,Z,cf,cl};P=rec;D=normalizeDoc(rec.doc);P.doc=D;cam=keep.cam;Z=keep.Z;cf=Math.min(keep.cf,D.frames.length-1);cl=layer(keep.cl)?keep.cl:D.layers.filter(l=>l.kind!=='group').pop().id;undoS=[];redoS=[];sel=[];changed(true);$('#ttl-n').textContent=P.name;toast('Updated from your other device')}
 async function closeProject(silent){if(!P)return;if(REF.on)$('#refwin').classList.add('hide');REF.on=false;if(edit)commitText();if(FLT)commitFloat();SL=null;stopPlay();closePop();if(dirtyContent)makeThumb();await flushSave();P=null;D=null;sel=[];
  $('#editor').classList.add('hide');$('#gallery').classList.remove('hide');if(!silent)renderGallery()}
@@ -2362,8 +2400,8 @@ $('#g-install').onclick=installApp;
    ===================================================================== */
 
 /* ---------- rendering for export ---------- */
-function contentBounds(frames){let b=null;for(const F of frames){const u=frameBounds(F);if(!u)continue;if(!b)b={...u};else{b.x1=Math.min(b.x1,u.x1);b.y1=Math.min(b.y1,u.y1);b.x2=Math.max(b.x2,u.x2);b.y2=Math.max(b.y2,u.y2)}}return b}
-function renderFrameCanvas(F,b,scale,maxPx){const pad=24,w=(b.x2-b.x1)+pad*2,h=(b.y2-b.y1)+pad*2;let s=scale;if(Math.max(w,h)*s>maxPx)s=maxPx/Math.max(w,h);
+function contentBounds(frames){if(P&&P.page)return pageRect();let b=null;for(const F of frames){const u=frameBounds(F);if(!u)continue;if(!b)b={...u};else{b.x1=Math.min(b.x1,u.x1);b.y1=Math.min(b.y1,u.y1);b.x2=Math.max(b.x2,u.x2);b.y2=Math.max(b.y2,u.y2)}}return b}
+function renderFrameCanvas(F,b,scale,maxPx){const pad=P&&P.page?0:24,w=(b.x2-b.x1)+pad*2,h=(b.y2-b.y1)+pad*2;let s=scale;if(Math.max(w,h)*s>maxPx)s=maxPx/Math.max(w,h);
  const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(w*s));cv.height=Math.max(1,Math.round(h*s));const c=cv.getContext('2d');c.fillStyle=C.paper;c.fillRect(0,0,cv.width,cv.height);
  const t=document.createElement('canvas');t.width=cv.width;t.height=cv.height;renderFrameTo(t,F,x=>x.setTransform(s,0,0,s,(pad-b.x1)*s,(pad-b.y1)*s),null);c.drawImage(t,0,0);return cv}
 const safeName=s=>(String(s||'drawing').replace(/[\\/:*?"<>|]+/g,'').trim()||'drawing').slice(0,60);
@@ -2387,7 +2425,7 @@ async function deliver(blob,name,label){
    try{await navigator.share({files:[new File([blob],name,{type:blob.type})],title:name})}catch(_){}}})}
 
 async function exportPNG(){if(FLT)commitFloat();const F=fr();await framesReady([F]);const b=contentBounds([F]);if(!b)return toast('Nothing to export yet — draw something first');busy('Making your image…');await waitImages(F.items);
- const cv=renderFrameCanvas(F,b,2,4096);const blob=await toBlob(cv,'image/png');busy();deliver(blob,safeName(P.name)+'.png','Image ready')}
+ const cv=P.page?renderFrameCanvas(F,b,P.page.s,Math.max(P.page.w,P.page.h)):renderFrameCanvas(F,b,2,4096);const blob=await toBlob(cv,'image/png');busy();deliver(blob,safeName(P.name)+'.png','Image ready')}
 async function exportPDF(){if(FLT)commitFloat();const frames=D.frames.length>1?D.frames:[fr()];await framesReady(frames);const b=contentBounds(frames);if(!b)return toast('Nothing to export yet');busy('Making your PDF…');
  for(const F of frames)await waitImages(F.items);const pages=[];
  for(const F of frames){const cv=renderFrameCanvas(F,b,2,2600);const jb=await toBlob(cv,'image/jpeg',.9);const bytes=new Uint8Array(await jb.arrayBuffer());const k=Math.min(1,792/Math.max(cv.width,cv.height)*1.0);
@@ -2432,12 +2470,12 @@ function lzw(ix,min){const clear=1<<min,eoi=clear+1;let size=min+1,next=eoi+1;le
 async function exportBackup(rec){if(!rec)return;if(P&&rec.id===P.id){await flushSave();rec=await Store.getProject(P.id)}busy('Packing your backup…');
  const images={};for(const src of docSrcs(rec.doc)){if(images[src])continue;let bl=await Store.getBlob(src);
   if(!bl&&src.startsWith('a:')){try{bl=await(await fetch('/_blob/'+encodeURIComponent(src.slice(2)))).blob()}catch(_){}}if(bl)images[src]='data:'+(bl.type||'image/jpeg')+';base64,'+await blobB64(bl)}
- const data={app:'drafting-space',v:2,name:rec.name,paper:rec.paper,grid:rec.grid,doc:rec.doc,images};
+ const data={app:'drafting-space',v:2,name:rec.name,paper:rec.paper,grid:rec.grid,page:rec.page||null,doc:rec.doc,images};
  const blob=new Blob([JSON.stringify(data,strip)],{type:'application/json'});busy();deliver(blob,safeName(rec.name)+'.drafting','Backup ready')}
 async function importBackup(file){busy('Opening backup…');try{const o=JSON.parse(await file.text());if(o.app!=='drafting-space'||!o.doc)throw 0;
   const map={};for(const[src,url]of Object.entries(o.images||{})){const bl=await(await fetch(url)).blob();const k='l:'+newId();await Store.putBlob(k,bl);map[src]=k}
   const doc=normalizeDoc(o.doc);docMapSrcs(doc,s=>map[s]||s);
-  const rec=newRecord(o.name||'Restored',S.folder==='all'?'':S.folder);rec.paper=o.paper||'light';rec.grid=o.grid||'dots';rec.doc=doc;await Store.putProject(rec);busy();toast('Backup restored');await openProject(rec.id);Sync.soon()}
+  const rec=newRecord(o.name||'Restored',S.folder==='all'?'':S.folder);rec.paper=o.paper||'light';rec.grid=o.grid||'dots';if(o.page)rec.page=o.page;rec.doc=doc;await Store.putProject(rec);busy();toast('Backup restored');await openProject(rec.id);Sync.soon()}
  catch(_){busy();toast('That file isn’t a Drafting Space backup',2400)}}
 
 /* ---------- placing images on the canvas ---------- */
