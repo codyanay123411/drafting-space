@@ -11,6 +11,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
+import android.database.Cursor;
+import org.json.JSONObject;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -45,6 +50,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private Uri cameraUri;
+    private String pendingShare;
+    private boolean pageReady = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,6 +87,12 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                pageReady = true;
+                flushShare();
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
                 if ("appassets.androidplatform.net".equals(u.getHost())) return false;
@@ -100,13 +113,14 @@ public class MainActivity extends Activity {
                 String joined = String.join(",", accept).toLowerCase();
                 boolean images = joined.contains("image/");
                 boolean pdf = joined.contains("pdf");
+                boolean anyFile = joined.contains(".psd") || joined.contains(".drafting") || joined.contains(".ora");
                 boolean multiple = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
 
                 if (params.isCaptureEnabled() && images && openCamera()) return true;
 
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType(images ? "image/*" : pdf ? "application/pdf" : "*/*");
+                pick.setType(anyFile ? "*/*" : images ? "image/*" : pdf ? "application/pdf" : "*/*");
                 if (multiple) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try {
                     startActivityForResult(Intent.createChooser(pick, "Choose a file"), REQ_FILES);
@@ -122,6 +136,72 @@ public class MainActivity extends Activity {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl(HOME);
+        handleShare(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShare(intent);
+    }
+
+    /** Art shared from another app (ibisPaint, Gallery, Files…) or opened with Drafting Space. */
+    private void handleShare(Intent in) {
+        if (in == null || in.getAction() == null) return;
+        final List<Uri> uris = new ArrayList<>();
+        String a = in.getAction();
+        try {
+            if (Intent.ACTION_SEND.equals(a)) {
+                Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (u != null) uris.add(u);
+            } else if (Intent.ACTION_SEND_MULTIPLE.equals(a)) {
+                ArrayList<Uri> l = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (l != null) uris.addAll(l);
+            } else if (Intent.ACTION_VIEW.equals(a) && in.getData() != null) {
+                uris.add(in.getData());
+            }
+        } catch (Exception ignored) {
+        }
+        in.setAction(null);
+        if (uris.isEmpty()) return;
+        toast("Opening in Drafting Space…");
+        new Thread(() -> {
+            StringBuilder sb = new StringBuilder("[");
+            for (Uri u : uris) {
+                try {
+                    String name = "Shared file";
+                    try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                        if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+                    } catch (Exception ignored) {
+                    }
+                    String type = getContentResolver().getType(u);
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    try (InputStream is = getContentResolver().openInputStream(u)) {
+                        if (is == null) continue;
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                    }
+                    if (sb.length() > 1) sb.append(',');
+                    sb.append("{\"name\":").append(JSONObject.quote(name))
+                      .append(",\"type\":").append(JSONObject.quote(type == null ? "" : type))
+                      .append(",\"b64\":\"").append(Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)).append("\"}");
+                } catch (Exception e) {
+                    toast("Couldn't read a shared file");
+                }
+            }
+            sb.append(']');
+            pendingShare = sb.toString();
+            runOnUiThread(this::flushShare);
+        }).start();
+    }
+
+    private void flushShare() {
+        if (!pageReady || pendingShare == null || web == null) return;
+        String js = "window.DS_receive&&window.DS_receive(" + pendingShare + ")";
+        pendingShare = null;
+        web.evaluateJavascript(js, null);
     }
 
     private boolean openCamera() {
