@@ -270,6 +270,8 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .pcard>.pth{margin:0}.pcard .pth{min-width:4px}.pcard{--box:44px}.pcard>i.pth{box-sizing:border-box}
 .pbox{flex:none;width:44px;height:44px;display:grid;place-items:center}.pcard.inf{margin-bottom:4px}.pth.inf{width:38px;height:28px;display:grid;place-items:center;font-style:normal;font-size:20px;color:#fff;border-style:dashed}
 @media (max-width:420px){.pgrid{grid-template-columns:1fr}}
+#dbgo-fps{position:fixed;right:10px;top:calc(64px + var(--sat,0px));z-index:50;background:rgba(10,10,12,.82);color:#ffd479;font:600 11.5px ui-monospace,Menlo,Consolas,monospace;padding:5px 8px;border-radius:8px;pointer-events:none}
+#dbgo-pen{position:fixed;right:10px;bottom:10px;z-index:50;background:rgba(10,10,12,.82);color:#9fe3a8;font:600 11.5px ui-monospace,Menlo,Consolas,monospace;padding:6px 9px;border-radius:8px;pointer-events:none}
 </style>
 </head>
 <body>
@@ -858,7 +860,7 @@ function apply(op,back){
  else if(op.k==='col'){for(const it of F.items){const e=op.e.find(e=>e.id===it.id);if(e)it.c=back?e.from:op.to}}
  else if(op.k==='rep'){const want=back?op.b0.id:op.a0.id,i=F.items.findIndex(x=>x.id===want);if(i>=0)F.items[i]=back?op.a0:op.b0}
  else if(op.k==='ord'){const order=back?op.a:op.b,m=new Map(F.items.map(i=>[i.id,i]));F.items=order.map(id=>m.get(id)).filter(Boolean)}}
-function push(op){undoS.push(op);if(undoS.length>250)undoS.shift();redoS=[];changed();tlTick()}
+function push(op){dbgOp('op',op.k+(op.its?' ×'+op.its.length:'')+(op.ops?' ('+op.ops.length+' parts)':''));undoS.push(op);if(undoS.length>250)undoS.shift();redoS=[];changed();tlTick()}
 function undo(){if(edit)commitText();if(FLT){cancelFloat();toast('Undo',700);return}const op=undoS.pop();if(!op)return toast('Nothing to undo');apply(op,true);redoS.push(op);sel=[];changed(true);toast('Undo',700)}
 function redo(){if(FLT)commitFloat();const op=redoS.pop();if(!op)return toast('Nothing to redo');apply(op,false);undoS.push(op);sel=[];changed(true);toast('Redo',700)}
 function structural(fn){const a=JSON.stringify(D,strip),cfA=cf;fn();const b=JSON.stringify(D,strip);if(a!==b)push({k:'snap',a,b,cfA,cfB:cf});else changed(true)}
@@ -1858,6 +1860,88 @@ function openCanvasPicker(change){popKind=null;const cur=change&&P?P.page:undefi
   for(const i of[$('#pg-w'),$('#pg-h')])i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#pg-go').click()});
   $('#pg-go').onclick=()=>{const w=parseInt($('#pg-w').value,10),h=parseInt($('#pg-h').value,10);if(!(w>=16&&h>=16&&w<=16384&&h<=16384))return toast('Use a size between 16 and 16384 pixels',2000);go(mkPage('Custom',w,h))}})}
 
+/* ---------- debug log (PC only, off by default) ----------
+   Records what the pen and keyboard actually send, errors, slow moments and stroke stats,
+   so a problem can be sent as a text file. Nothing about the drawing itself is recorded. */
+const BUILD_ID='20261128-2250';
+const DBG={on:false,pen:false,log:[],max:3000,t0:performance.now(),down:new Map(),obs:null,raf:0,lastF:0,live:null,
+ isPC(){return !ANDROID&&!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))},
+ add(kind,msg){const t=((performance.now()-this.t0)/1000).toFixed(3);this.log.push(t+'s '+kind.padEnd(6)+' '+msg);if(this.log.length>this.max)this.log.splice(0,this.log.length-this.max);this.persist()},
+ header(){const n=navigator,F=P&&D?fr():null,lay=D?D.layers.length:0;
+  return['Drafting Space debug log','build: '+BUILD_ID,'time: '+new Date().toString(),'browser: '+n.userAgent,'screen: '+screen.width+'×'+screen.height+' @'+(window.devicePixelRatio||1)+'x, window '+innerWidth+'×'+innerHeight,
+   'memory: '+(performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576)+' / '+Math.round(performance.memory.jsHeapSizeLimit/1048576)+' MB':'n/a')+(n.deviceMemory?' · device '+n.deviceMemory+' GB':''),
+   'tool: '+S.tool+' · brush '+S.brush+' size '+(S.bset[S.brush]||{}).s+' · pressure curve '+JSON.stringify(S.pc)+' · pen buttons '+S.penB+'/'+S.penB2,
+   'canvas: '+(P?(P.page?P.page.w+'×'+P.page.h:'infinite')+' · '+lay+' layers · '+(F?F.items.length:0)+' items on this frame · zoom '+Math.round(Z*100)+'%':'(gallery)'),'-----'].join('\n')},
+ text(){return this.header()+'\n'+this.log.join('\n')},
+ hook(){
+  window.addEventListener('error',e=>this.add('ERROR',(e.message||'')+' @'+(e.filename||'').split('/').pop()+':'+e.lineno+':'+e.colno));
+  window.addEventListener('unhandledrejection',e=>this.add('ERROR','promise: '+String(e.reason&&(e.reason.stack||e.reason.message)||e.reason).slice(0,300)));
+  const pv=e=>`${e.pointerType}#${e.pointerId} btn=${e.button} btns=${e.buttons} p=${(e.pressure||0).toFixed(3)} tilt=${e.tiltX|0},${e.tiltY|0}${e.twist?' twist='+e.twist:''} @${Math.round(e.clientX)},${Math.round(e.clientY)} on=${(e.target&&(e.target.id||e.target.tagName))||'?'}`;
+  window.addEventListener('pointerdown',e=>{if(!this.on)return;this.add('down',pv(e)+' tool='+S.tool);this.down.set(e.pointerId,{t:performance.now(),n:0,co:0,pmin:9,pmax:0,tilt:false,maxGap:0,last:performance.now()})},true);
+  window.addEventListener('pointermove',e=>{if(this.pen)this.readout(e);if(!this.on)return;const d=this.down.get(e.pointerId);if(!d)return;const now=performance.now();d.n++;d.maxGap=Math.max(d.maxGap,now-d.last);d.last=now;
+   const cs=e.getCoalescedEvents?e.getCoalescedEvents():[e];d.co+=cs.length;for(const c of cs){if(c.pressure<d.pmin)d.pmin=c.pressure;if(c.pressure>d.pmax)d.pmax=c.pressure;if(c.tiltX||c.tiltY)d.tilt=true}},{capture:true,passive:true});
+  const up=k=>e=>{if(this.pen)this.readout(e);if(!this.on)return;const d=this.down.get(e.pointerId);this.down.delete(e.pointerId);
+   this.add(k,pv(e)+(d?` · ${((performance.now()-d.t)/1000).toFixed(2)}s, ${d.n} moves / ${d.co} samples, pressure ${d.pmin===9?'-':d.pmin.toFixed(3)}–${d.pmax.toFixed(3)}, tilt ${d.tilt?'yes':'no'}, biggest gap ${Math.round(d.maxGap)}ms`:'')+(cur?' (stroke '+(cur.p.length>>1)+' pts)':''))};
+  window.addEventListener('pointerup',up('up'),true);window.addEventListener('pointercancel',up('CANCEL'),true);
+  window.addEventListener('contextmenu',e=>{if(this.on)this.add('ctxmn',e.target&&(e.target.id||e.target.tagName))},true);
+  window.addEventListener('keydown',e=>{if(!this.on)return;this.add('key',[e.ctrlKey&&'Ctrl',e.shiftKey&&'Shift',e.altKey&&'Alt',e.metaKey&&'Meta',e.code+'('+e.key+')'].filter(Boolean).join('+')+(e.repeat?' repeat':''))},true);
+  window.addEventListener('blur',()=>this.on&&this.add('focus','window lost focus'));window.addEventListener('focus',()=>this.on&&this.add('focus','window focused'));
+  document.addEventListener('visibilitychange',()=>{if(this.on){this.add('focus','page '+document.visibilityState);if(document.visibilityState==='hidden')this.persist(true)}});
+  window.addEventListener('pagehide',()=>this.persist(true));
+  // Ctrl+Shift+D: start/stop recording (PC only)
+  window.addEventListener('keydown',e=>{if(e.ctrlKey&&e.shiftKey&&e.code==='KeyD'&&this.isPC()){e.preventDefault();e.stopImmediatePropagation();this.on?this.stop():this.start();toast(this.on?'Debug recording ON':'Debug recording off — Actions → Debug log to save it',1800);this.persist(true)}},true);
+  // action history + timing: wrap a few app functions (only does work while recording)
+  const wrap=(name,fn)=>{const o=window[name];if(typeof o!=='function')return;window[name]=function(...a){if(!DBG.on)return o.apply(this,a);return fn(o,this,a)}};
+  const timed=(name,label)=>wrap(name,(o,t,a)=>{const t0=performance.now(),r=o.apply(t,a),done=x=>{DBG.add(label,name+' '+Math.round(performance.now()-t0)+'ms');return x};
+   return r&&typeof r.then==='function'?r.then(done,e=>{DBG.add('ERROR',name+' failed: '+(e&&e.message||e));throw e}):done(r)});
+  wrap('setTool',(o,t,a)=>{if(a[0]!==S.tool)DBG.add('act','tool → '+a[0]);return o.apply(t,a)});
+  for(const n of['undo','redo','addLayer','mergeDown','convertToPaint','fillAt','commitFloat','cancelFloat','addFrame','flipView','toggleZen'])wrap(n,(o,t,a)=>{DBG.add('act',n+(a[0]&&typeof a[0]!=='object'?' '+a[0]:''));return o.apply(t,a)});
+  timed('commitItems','time');timed('flushSave','save');timed('saveRasters','save');timed('openProject','time');
+  wrap('closeProject',(o,t,a)=>{DBG.add('act','close drawing');return o.apply(t,a)});
+  // restore a log that was being recorded when the app froze/closed
+  try{const old=localStorage.getItem('ds-dbglog');if(old){const o=JSON.parse(old);if(o&&Array.isArray(o.log)){this.log=o.log.concat(['----- app was closed or reloaded here ('+new Date(o.at).toLocaleString()+') -----']);if(o.on&&this.isPC())setTimeout(()=>{this.start();toast('Debug log kept from last time — still recording',2200)},1500)}}}catch(_){}},
+ persist(now){if(!this.isPC())return;clearTimeout(this.pt);const go=()=>{try{if(!this.log.length&&!this.on){localStorage.removeItem('ds-dbglog');return}localStorage.setItem('ds-dbglog',JSON.stringify({on:this.on,at:Date.now(),log:this.log.slice(-1500)}))}catch(_){}};if(now)go();else this.pt=setTimeout(go,3000)},
+ async mem(){let l='';try{if(performance.memory)l+='JS '+Math.round(performance.memory.usedJSHeapSize/1048576)+'MB';}catch(_){}
+  try{let tiles=0;for(const r of RAS.values())tiles+=r.tiles.size;l+=' · paint tiles '+tiles+' (~'+Math.round(tiles*1)+'MB)'}catch(_){}
+  try{if(D)l+=' · items '+D.frames.reduce((n,f)=>n+f.items.length,0)+' · undo '+undoS.length}catch(_){}
+  try{const e=await navigator.storage.estimate();l+=' · storage '+Math.round(e.usage/1048576)+'MB of '+Math.round(e.quota/1048576)+'MB'}catch(_){}
+  this.add('mem',l)},
+ start(){this.on=true;this.add('info','recording started');
+  try{if(!this.obs&&window.PerformanceObserver&&PerformanceObserver.supportedEntryTypes.includes('longtask')){this.obs=new PerformanceObserver(l=>{if(!this.on)return;for(const x of l.getEntries())if(x.duration>=80)this.add('SLOW','app busy for '+Math.round(x.duration)+'ms (tool '+S.tool+', '+(cur?'drawing '+(cur.p.length>>1)+' pts':'idle')+')')});this.obs.observe({entryTypes:['longtask']})}}catch(_){}
+  this.mem();clearInterval(this.mi);this.mi=setInterval(()=>{if(this.on)this.mem()},10000);
+  const tick=t=>{if(!this.on){this.raf=0;return}if(this.lastF&&t-this.lastF>250&&document.visibilityState==='visible')this.add('SLOW','screen froze for '+Math.round(t-this.lastF)+'ms');this.lastF=t;this.raf=requestAnimationFrame(tick)};this.lastF=0;this.raf=requestAnimationFrame(tick)},
+ stop(){this.add('info','recording stopped');this.on=false;clearInterval(this.mi);this.persist(true)},
+ fps:false,fpsEl:null,fpsRaf:0,
+ fpsToggle(v){this.fps=v;if(!v){cancelAnimationFrame(this.fpsRaf);if(this.fpsEl){this.fpsEl.remove();this.fpsEl=null}return}
+  const el=this.fpsEl=document.createElement('div');el.id='dbgo-fps';document.body.appendChild(el);let n=0,t0=performance.now(),worst=0,last=t0;
+  const f=t=>{if(!this.fps)return;n++;worst=Math.max(worst,t-last);last=t;if(t-t0>=500){el.textContent=Math.round(n*1000/(t-t0))+' fps · worst '+Math.round(worst)+'ms';n=0;t0=t;worst=0}this.fpsRaf=requestAnimationFrame(f)};this.fpsRaf=requestAnimationFrame(f)},
+ readout(e){let el=this.live;if(!el){el=this.live=document.createElement('div');el.id='dbgo-pen';document.body.appendChild(el)}
+  el.textContent=`${e.pointerType} · pressure ${(e.pressure||0).toFixed(3)} · tilt ${e.tiltX|0}°, ${e.tiltY|0}° · buttons ${e.buttons}${e.buttons&2?' (side)':''}${e.buttons&32?' (eraser)':''}`}};
+function dbgOp(k,x){if(DBG.on)DBG.add(k,x)}
+function openDebug(){popKind=null;const prev=()=>DBG.log.slice(-14).map(esc).join('\n')||'(nothing recorded yet)';
+ openPop('debug','Debug log',`<p style="color:var(--mute);font-size:12.5px;line-height:1.5;margin:2px 2px 10px">Records what your pen and keys send, errors and slow moments — never your drawing. Turn it on, reproduce the problem, then <b>Save log</b> and send me the file.</p>
+ ${tog('dbg-on','Record a debug log',DBG.on,'Off by default · Ctrl+Shift+D also toggles it')}${tog('dbg-pen','Show live pen readout',DBG.pen,'Pressure, tilt and buttons in the corner as you move the pen')}${tog('dbg-fps','Show FPS counter',DBG.fps,'Frames per second and the slowest frame')}
+ <div class="sec">Pressure test</div><canvas id="dbg-pad" style="width:100%;height:120px;border-radius:10px;background:#f7f6f2;touch-action:none;display:block;cursor:crosshair"></canvas>
+ <p id="dbg-padinfo" style="color:var(--mute);font-size:11.5px;margin:6px 2px 0">Draw across the pad: the graph shows the pressure (blue) and tilt (orange) your pen sent.</p>
+ <pre id="dbg-prev" style="background:rgba(0,0,0,.35);border-radius:10px;padding:8px;font-size:10.5px;line-height:1.45;max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all;color:#cfd2da;margin:10px 0">${prev()}</pre>
+ <div class="row" style="gap:8px"><button class="pill" id="dbg-clr" style="flex:1">Clear</button><button class="pill" id="dbg-cp" style="flex:1">Copy</button><button class="pill pri" id="dbg-sv" style="flex:1.3">${svg('export')}<span>Save log</span></button></div>
+ <p style="color:var(--mute);font-size:11.5px;margin:8px 2px 0">${DBG.log.length} lines · build ${esc(BUILD_ID)}</p>`,()=>{
+  bindTog('dbg-on',v=>{v?DBG.start():DBG.stop();$('#dbg-prev').textContent=DBG.log.slice(-14).join('\n')});
+  bindTog('dbg-pen',v=>{DBG.pen=v;if(!v&&DBG.live){DBG.live.remove();DBG.live=null}});bindTog('dbg-fps',v=>DBG.fpsToggle(v));
+  const pad=$('#dbg-pad'),dpr=window.devicePixelRatio||1;pad.width=pad.clientWidth*dpr;pad.height=pad.clientHeight*dpr;const g=pad.getContext('2d');let pts=null;
+  const draw=()=>{g.setTransform(1,0,0,1,0,0);g.fillStyle='#f7f6f2';g.fillRect(0,0,pad.width,pad.height);g.strokeStyle='rgba(0,0,0,.08)';g.lineWidth=1;for(let k=1;k<4;k++){const y=pad.height*k/4;g.beginPath();g.moveTo(0,y);g.lineTo(pad.width,y);g.stroke()}
+   if(!pts||pts.length<2)return;const t0=pts[0].t,t1=Math.max(t0+1,pts[pts.length-1].t),X=t=>(t-t0)/(t1-t0)*(pad.width-8)+4,Y=v=>pad.height-4-v*(pad.height-8);
+   g.lineWidth=2*dpr;g.strokeStyle='#e08a2c';g.beginPath();pts.forEach((q,i)=>i?g.lineTo(X(q.t),Y(q.tl)):g.moveTo(X(q.t),Y(q.tl)));g.stroke();
+   g.strokeStyle='#2f6fe0';g.beginPath();pts.forEach((q,i)=>i?g.lineTo(X(q.t),Y(q.p)):g.moveTo(X(q.t),Y(q.p)));g.stroke()};draw();
+  pad.addEventListener('pointerdown',e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);pts=[];add(e)});
+  const add=e=>{for(const c of(e.getCoalescedEvents?e.getCoalescedEvents():[e]))pts.push({t:c.timeStamp,p:c.pressure||0,tl:Math.min(1,Math.hypot(c.tiltX||0,c.tiltY||0)/90)});draw()};
+  pad.addEventListener('pointermove',e=>{if(pts&&e.buttons)add(e)});
+  pad.addEventListener('pointerup',e=>{if(!pts)return;const ps=pts.map(q=>q.p),mn=Math.min(...ps),mx=Math.max(...ps),av=ps.reduce((a,b)=>a+b,0)/ps.length,lv=new Set(ps.map(v=>v.toFixed(4))).size,tl=pts.some(q=>q.tl>0);
+   const msg=`${e.pointerType}: ${pts.length} samples · pressure ${mn.toFixed(3)}–${mx.toFixed(3)} (avg ${av.toFixed(3)}, ${lv} distinct levels) · tilt ${tl?'yes':'none received'}`;$('#dbg-padinfo').textContent=msg;DBG.add('ptest',msg);pts=null});
+  $('#dbg-clr').onclick=()=>{DBG.log=[];$('#dbg-prev').textContent='(cleared)'};
+  $('#dbg-cp').onclick=async()=>{try{await navigator.clipboard.writeText(DBG.text());toast('Log copied — paste it in our chat',1800)}catch(_){toast('Couldn’t copy — use Save log instead',2000)}};
+  $('#dbg-sv').onclick=()=>deliver(new Blob([DBG.text()],{type:'text/plain'}),'drafting-space-log-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.txt','Log ready')})}
+
 /* ---------- text options ---------- */
 function openTextOpts(){openPop('text','Text',`<div class="grid2" style="grid-template-columns:repeat(2,1fr)">${Object.entries(FONTS).map(([k,[n,f]])=>`<button class="bcard" data-f="${k}" aria-pressed="${k===(S.textF||'sans')}" style="font-family:${esc(f)};font-size:17px;font-weight:600;align-items:center;padding:12px 4px">${esc(n)}</button>`).join('')}</div>
  <div class="sec">Weight</div>${seg('tx-w',[['400','Regular'],['600','Semibold'],['800','Bold']],String(S.textW||600))}
@@ -2159,11 +2243,11 @@ $('#b-menu').onclick=()=>openPop('menu','Actions',`<div class="sec" style="margi
  <div class="sec">View</div><div class="list">${item('m-size','fit','Canvas size',P.page?P.page.n+' · '+P.page.w+' × '+P.page.h+' px':'Infinite')}${item('m-fit','fit','Fit drawing to screen')}${item('m-100','grid','Actual size (100%)')}</div>
  <div class="sec">Image</div><div class="list">${item('m-adj','adjust','Adjustments','Hue, brightness, levels, blur, sharpen, noise…')}${item('m-tl','timelapse','Time-lapse replay','Watch this drawing come together · export a video')}${item('m-ref','image','Reference window','A floating view of your canvas or a photo')}${item('m-comic','comic','Comic panels','Lay out a page of panels')}</div>
  <div class="sec">Canvas</div><div class="list">${item('m-flip','fliph','Flip canvas','Mirror the view to check proportions (H)')}${item('m-zen','hide','Hide interface','Full-screen drawing (Tab · four-finger tap)')}</div>
- <div class="sec">Pen & tablet</div><div class="list">${item('m-pen','pen','Pen pressure & buttons','Pressure curve, test pad, what the pen buttons do')}${item('m-deco','tablet','Set up XP-Pen Deco 01 V3','Express key layout + driver steps')}${item('m-keys','key','Keyboard shortcuts')}</div>
+ <div class="sec">Pen & tablet</div><div class="list">${item('m-pen','pen','Pen pressure & buttons','Pressure curve, test pad, what the pen buttons do')}${item('m-deco','tablet','Set up XP-Pen Deco 01 V3','Express key layout + driver steps')}${DBG.isPC()?item('m-dbg','grain','Debug log','Record what goes wrong and send it to me'):''}${item('m-keys','key','Keyboard shortcuts')}</div>
  ${tog('m-finger','Draw with finger too',S.fingerDraw,'When a stylus is used, fingers normally just move the canvas')}
  <div class="list" style="margin-top:6px">${item('m-help','help','Gestures & tips')}${ANDROID?item('m-upd','import','Check for updates','You have version 1.0.'+(appVersion()||'?')):''}${INSTALL.ok?item('m-inst','pc','Install as a PC app','Its own window and icon on this computer'):''}</div>`,()=>{
  $('#m-adj').onclick=openAdjustMenu;$('#m-tl').onclick=openTimelapse;$('#m-ref').onclick=()=>{closePop();refShow(true)};$('#m-comic').onclick=openComic;
- $('#m-flip').onclick=()=>{closePop();flipView()};$('#m-zen').onclick=()=>{closePop();toggleZen()};$('#m-pen').onclick=()=>{popKind=null;openPenSettings()};$('#m-deco').onclick=()=>{popKind=null;openDecoGuide()};$('#m-keys').onclick=()=>{popKind=null;openKeys()};
+ $('#m-flip').onclick=()=>{closePop();flipView()};$('#m-zen').onclick=()=>{closePop();toggleZen()};$('#m-pen').onclick=()=>{popKind=null;openPenSettings()};$('#m-deco').onclick=()=>{popKind=null;openDecoGuide()};const md=$('#m-dbg');if(md)md.onclick=openDebug;$('#m-keys').onclick=()=>{popKind=null;openKeys()};
  $('#m-png').onclick=()=>{closePop();exportPNG()};$('#m-pdf').onclick=()=>{closePop();exportPDF()};$('#m-gif').onclick=()=>{closePop();exportGIF()};$('#m-bak').onclick=()=>{closePop();exportBackup(P)};
  $('#m-size').onclick=()=>openCanvasPicker(true);$('#m-fit').onclick=()=>{closePop();fitAll()};$('#m-100').onclick=()=>{closePop();zoomTo(1)};bindTog('m-finger',v=>{S.fingerDraw=v;saveSettings()});
  $('#m-help').onclick=showHelp;const mu=$('#m-upd');if(mu)mu.onclick=()=>{closePop();checkUpdate(true)};const mi=$('#m-inst');if(mi)mi.onclick=()=>{closePop();installApp()}});
@@ -2793,7 +2877,7 @@ window.DS_receive=async list=>{await BOOT;try{const files=list.map(o=>{const bin
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&P)flushSave()});
  window.addEventListener('pagehide',()=>{if(P)flushSave()});
  Sync.init();initInstall();
- palNorm();refInit();$('#g-update').onclick=()=>UPD.latest>UPD.cur?openUpdate():checkUpdate(true);if(ANDROID)setTimeout(()=>checkUpdate(false),2500);if(S.ref)Object.assign(REF,S.ref,{on:false});
+ DBG.hook();palNorm();refInit();$('#g-update').onclick=()=>UPD.latest>UPD.cur?openUpdate():checkUpdate(true);if(ANDROID)setTimeout(()=>checkUpdate(false),2500);if(S.ref)Object.assign(REF,S.ref,{on:false});
 })();
 </script>
 </body>
