@@ -1,0 +1,243 @@
+package com.akuma.draftingspace;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import androidx.core.content.FileProvider;
+import androidx.webkit.WebViewAssetLoader;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Drafting Space for Android: the same app as the web version, bundled offline.
+ * Pages are served from https://appassets.androidplatform.net/app/ so storage,
+ * modules and workers behave like a normal website. Nothing goes online.
+ */
+public class MainActivity extends Activity {
+    private static final String HOME = "https://appassets.androidplatform.net/app/index.html";
+    private static final int REQ_FILES = 41;
+    private static final int REQ_CAMERA = 42;
+
+    private WebView web;
+    private ValueCallback<Uri[]> fileCallback;
+    private Uri cameraUri;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#111113"));
+        setContentView(web);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(true);
+        s.setTextZoom(100);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
+
+        final WebViewAssetLoader.AssetsPathHandler assets = new WebViewAssetLoader.AssetsPathHandler(this);
+        final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/app/", path -> assets.handle("app/" + path))
+                .build();
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                WebResourceResponse r = loader.shouldInterceptRequest(request.getUrl());
+                if (r != null && request.getUrl().getPath() != null && request.getUrl().getPath().endsWith(".js")) {
+                    r.setMimeType("text/javascript");
+                }
+                return r;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if ("appassets.androidplatform.net".equals(u.getHost())) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                List<String> accept = new ArrayList<>(Arrays.asList(params.getAcceptTypes()));
+                String joined = String.join(",", accept).toLowerCase();
+                boolean images = joined.contains("image/");
+                boolean pdf = joined.contains("pdf");
+                boolean multiple = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+
+                if (params.isCaptureEnabled() && images && openCamera()) return true;
+
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType(images ? "image/*" : pdf ? "application/pdf" : "*/*");
+                if (multiple) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(Intent.createChooser(pick, "Choose a file"), REQ_FILES);
+                } catch (ActivityNotFoundException e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState);
+        else web.loadUrl(HOME);
+    }
+
+    private boolean openCamera() {
+        try {
+            File dir = new File(getCacheDir(), "camera");
+            if (!dir.exists()) dir.mkdirs();
+            File photo = File.createTempFile("scan_", ".jpg", dir);
+            cameraUri = FileProvider.getUriForFile(this, getPackageName() + ".files", photo);
+            Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+            cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(cam, REQ_CAMERA);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (fileCallback == null) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK) {
+            if (requestCode == REQ_CAMERA) {
+                result = new Uri[]{cameraUri};
+            } else if (requestCode == REQ_FILES && data != null) {
+                ClipData clip = data.getClipData();
+                if (clip != null && clip.getItemCount() > 0) {
+                    result = new Uri[clip.getItemCount()];
+                    for (int i = 0; i < clip.getItemCount(); i++) result[i] = clip.getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                }
+            }
+        }
+        fileCallback.onReceiveValue(result);
+        fileCallback = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (web != null) web.saveState(outState);
+    }
+
+    private void toast(final String msg) {
+        runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show());
+    }
+
+    private static String clean(String name) {
+        String n = name == null ? "drawing" : name.replaceAll("[\\\\/:*?\"<>|]+", "").trim();
+        return n.isEmpty() ? "drawing" : n;
+    }
+
+    /** Called from the web app to save and share exported files. */
+    private class Bridge {
+        @JavascriptInterface
+        public void saveFile(String name, String mime, String base64) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                String file = clean(name);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    boolean image = mime != null && mime.startsWith("image/");
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, file);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                            (image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS) + "/Drafting Space");
+                    Uri col = image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    Uri uri = getContentResolver().insert(col, v);
+                    if (uri == null) throw new Exception("no uri");
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new Exception("no stream");
+                        out.write(bytes);
+                    }
+                    toast("Saved to " + (image ? "Pictures" : "Downloads") + " › Drafting Space › " + file);
+                } else {
+                    File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dir != null && !dir.exists()) dir.mkdirs();
+                    File out = new File(dir, file);
+                    try (FileOutputStream f = new FileOutputStream(out)) {
+                        f.write(bytes);
+                    }
+                    toast("Saved: " + out.getAbsolutePath());
+                }
+            } catch (Exception e) {
+                toast("Couldn't save the file — try Share instead");
+            }
+        }
+
+        @JavascriptInterface
+        public void shareFile(String name, String mime, String base64) {
+            try {
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "shared");
+                if (!dir.exists()) dir.mkdirs();
+                File out = new File(dir, clean(name));
+                try (FileOutputStream f = new FileOutputStream(out)) {
+                    f.write(bytes);
+                }
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", out);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(() -> startActivity(Intent.createChooser(send, "Share " + out.getName())));
+            } catch (Exception e) {
+                toast("Couldn't share the file");
+            }
+        }
+    }
+}

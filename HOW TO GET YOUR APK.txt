@@ -1,0 +1,61 @@
+DRAFTING SPACE — HOW TO TURN THIS FOLDER INTO AN ANDROID APP
+=============================================================
+GitHub builds the APK for you for free. You only do this once; it takes about 10 minutes.
+
+1) MAKE A FREE GITHUB ACCOUNT (skip if you have one)
+   Go to github.com and sign up.
+
+2) MAKE A NEW REPOSITORY
+   - Click the "+" at the top right -> "New repository".
+   - Name: drafting-space
+   - Choose PUBLIC (so anyone can download the app without logging in).
+   - Click "Create repository".
+
+3) UPLOAD THIS FOLDER
+   - On the new repository page, click the link "uploading an existing file".
+   - Open this folder (DraftingSpace-Android) in File Explorer.
+   - Select EVERYTHING inside it (Ctrl+A) and drag it onto the GitHub page.
+   - Wait until all files finish uploading, then click the green "Commit changes" button.
+
+3b) ADD THE AUTO-BUILD SCRIPT (1 minute)
+   - In the repository, click the "Actions" tab.
+   - Click "set up a workflow yourself" (blue link).
+   - Change the file name at the top to:  build-apk.yml
+   - Delete everything in the big text box.
+   - Open the file "build-apk.yml (paste into GitHub).txt" from this folder in Notepad,
+     press Ctrl+A, Ctrl+C, then click in GitHub's text box and press Ctrl+V.
+   - Click the green "Commit changes..." button, then "Commit changes" again.
+   (This kicks off the first build automatically.)
+
+4) WAIT FOR THE BUILD (about 5 minutes)
+   - Click the "Actions" tab. You'll see "Build Android APK" running (yellow dot).
+   - When it turns into a green check mark, it's done.
+   - If it shows a red X, take a screenshot and send it to Claude.
+
+5) DOWNLOAD THE APP
+   - Go back to the main repository page ("Code" tab).
+   - On the right side, under "Releases", click the newest "Drafting Space 1.0.x".
+   - Tap/click DraftingSpace.apk to download it.
+
+   The link to share with anyone (no login needed):
+   https://github.com/YOUR-USERNAME/drafting-space/releases/latest
+
+6) INSTALL ON YOUR PHONE
+   - Open that link on your Android phone and download DraftingSpace.apk.
+   - Open the downloaded file. If Android asks, tap Settings and allow your browser to
+     "Install unknown apps", then go back and tap Install.
+   - If Google Play Protect warns that it doesn't recognize the app, tap "More details" ->
+     "Install anyway". (It's warning only because the app isn't from the Play Store.)
+
+UPDATING THE APP LATER
+   When Claude makes changes, upload the new files the same way (step 3). GitHub builds a new
+   version automatically, and installing it over the old one keeps all your drawings.
+
+GOOD TO KNOW
+   - The Android app saves drawings on the phone only. To move a project between devices,
+     open its ⋯ menu in the gallery -> "Save backup file", then on the other device use
+     Import -> "Open a backup file".
+   - The "keystore" folder holds the app's signing key so every update installs over the
+     last one. Anyone who copies this public repository could also sign apps with it — that
+     only matters if you ever plan to publish on the Play Store, in which case make a new
+     private key first.
