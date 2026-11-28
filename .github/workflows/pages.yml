@@ -1,0 +1,44 @@
+name: Publish web app (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the site (same app as Android, plus home-screen icon)
+        run: |
+          mkdir -p site
+          cp app/src/main/assets/app/index.html site/index.html
+          cp web/* site/
+          # home-screen icon + install info, only on this site
+          sed -i 's#<meta name="theme-color" content="\#111113">#<meta name="theme-color" content="\#111113"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Drafting Space">#' site/index.html
+          npm pack pdfjs-dist@6.2.108 --silent
+          tar -xzf pdfjs-dist-6.2.108.tgz
+          cp package/legacy/build/pdf.min.mjs site/pdf.min.js
+          cp package/legacy/build/pdf.worker.min.mjs site/pdf.worker.min.js
+          touch site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

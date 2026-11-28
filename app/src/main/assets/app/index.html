@@ -2390,7 +2390,8 @@ function folderSheet(f,done){openPop('folder',f?'Folder':'New folder',`<input cl
  const d=$('#fd-del');if(d)d.onclick=async()=>{FOLD=FOLD.filter(x=>x.id!==f.id);for(const p of PROJ.filter(p=>p.folder===f.id)){const rec=await Store.getProject(p.id);rec.folder='';rec.at=Date.now();await Store.putProject(rec)}S.folder='all';saveSettings();await saveFolders();closePop();renderGallery()}})}
 async function saveFolders(){await Store.setKV('folders',{list:FOLD,at:Date.now()});Sync.soon(1000)}
 $('#g-new').onclick=()=>openCanvasPicker();
-$('#g-import').onclick=()=>openPop('gimport','Import',`<div class="list">${item('gi-art','layers','From another drawing app','ibisPaint, Procreate, Photoshop, Krita… keeps layers')}${item('gi-scan','camera','Scan document','Use the camera — straighten & clean up pages')}${item('gi-scanp','scan','Scan from a photo','Straighten a photo you already took')}${item('gi-photo','image','Photo or image')}${item('gi-pdf','pdf','PDF file','Every page lands on the canvas')}${item('gi-bak','backup','Open a backup file','A .drafting file from another device')}</div>`,()=>{
+$('#g-import').onclick=()=>openPop('gimport','Import',`<div class="list">${item('gi-art','layers','From another drawing app','ibisPaint, Procreate, Photoshop, Krita… keeps layers')}${item('gi-scan','camera','Scan document','Use the camera — straighten & clean up pages')}${item('gi-scanp','scan','Scan from a photo','Straighten a photo you already took')}${item('gi-photo','image','Photo or image')}${item('gi-pdf','pdf','PDF file','Every page lands on the canvas')}${item('gi-bak','backup','Open a backup file','A .drafting file from another device (one drawing or all of them)')}${item('gi-all','backup','Back up all drawings','Every drawing in one file — to move to another device')}</div>`,()=>{
+ $('#gi-all').onclick=()=>{closePop();exportAll()};
  const go=(inp,fn,nm)=>()=>{closePop();pickFiles(inp,async f=>{await createAndOpen(nm(f));fn(f)})};
  const d=new Date().toLocaleDateString([],{month:'short',day:'numeric'});
  $('#gi-scan').onclick=go('#f-cam',f=>startScan(f),()=>'Scan '+d);$('#gi-scanp').onclick=go('#f-img',f=>startScan(f),()=>'Scan '+d);
@@ -2495,12 +2496,21 @@ function lzw(ix,min){const clear=1<<min,eoi=clear+1;let size=min+1,next=eoi+1;le
  emit(pre);emit(eoi);if(bits>0)bytes.push(cur&255);return bytes}
 
 /* ---------- backups ---------- */
-async function exportBackup(rec){if(!rec)return;if(P&&rec.id===P.id){await flushSave();rec=await Store.getProject(P.id)}busy('Packing your backup…');
- const images={};for(const src of docSrcs(rec.doc)){if(images[src])continue;let bl=await Store.getBlob(src);
+async function backupData(rec){const images={};for(const src of docSrcs(rec.doc)){if(images[src])continue;let bl=await Store.getBlob(src);
   if(!bl&&src.startsWith('a:')){try{bl=await(await fetch('/_blob/'+encodeURIComponent(src.slice(2)))).blob()}catch(_){}}if(bl)images[src]='data:'+(bl.type||'image/jpeg')+';base64,'+await blobB64(bl)}
- const data={app:'drafting-space',v:2,name:rec.name,paper:rec.paper,grid:rec.grid,page:rec.page||null,doc:rec.doc,images};
- const blob=new Blob([JSON.stringify(data,strip)],{type:'application/json'});busy();deliver(blob,safeName(rec.name)+'.drafting','Backup ready')}
-async function importBackup(file){busy('Opening backup…');try{const o=JSON.parse(await file.text());if(o.app!=='drafting-space'||!o.doc)throw 0;
+ return{app:'drafting-space',v:2,name:rec.name,folder:rec.folder||'',paper:rec.paper,grid:rec.grid,page:rec.page||null,doc:rec.doc,images}}
+async function exportBackup(rec){if(!rec)return;if(P&&rec.id===P.id){await flushSave();rec=await Store.getProject(P.id)}busy('Packing your backup…');
+ const data=await backupData(rec);const blob=new Blob([JSON.stringify(data,strip)],{type:'application/json'});busy();deliver(blob,safeName(rec.name)+'.drafting','Backup ready')}
+// every drawing in one file — handy for moving a whole gallery to another device or app
+async function exportAll(){if(P)await flushSave();if(!PROJ.length)return toast('No drawings yet');busy('Packing all your drawings…');try{const all=[];
+  for(const m of PROJ){const rec=await Store.getProject(m.id);if(rec)all.push(await backupData(rec))}
+  const blob=new Blob([JSON.stringify({app:'drafting-space',v:2,all,folders:FOLD},strip)],{type:'application/json'});busy();deliver(blob,'Drafting Space - all drawings.drafting','Backup of '+all.length+' drawing'+(all.length===1?'':'s')+' ready')}catch(_){busy();toast('Couldn’t pack the backup',2200)}}
+async function restoreOne(o,folder){const map={};for(const[src,url]of Object.entries(o.images||{})){const bl=await(await fetch(url)).blob();const k='l:'+newId();await Store.putBlob(k,bl);map[src]=k}
+ const doc=normalizeDoc(o.doc);docMapSrcs(doc,s=>map[s]||s);const rec=newRecord(o.name||'Restored',folder);rec.paper=o.paper||'light';rec.grid=o.grid||'dots';if(o.page)rec.page=o.page;rec.doc=doc;await Store.putProject(rec);return rec}
+async function importBackup(file){busy('Opening backup…');try{const o=JSON.parse(await file.text());
+  if(o.app==='drafting-space'&&Array.isArray(o.all)){const have=new Set(FOLD.map(f=>f.id));if(Array.isArray(o.folders)){for(const f of o.folders)if(f&&f.id&&!have.has(f.id))FOLD.push(f);await Store.setKV('folders',{list:FOLD,at:Date.now()})}
+   let n=0;for(const one of o.all){try{busy('Restoring '+(n+1)+' of '+o.all.length+'…');await restoreOne(one,FOLD.some(f=>f.id===one.folder)?one.folder:'');n++}catch(_){}}busy();renderGallery();toast(n+' drawing'+(n===1?'':'s')+' restored',2200);Sync.soon();return}
+  if(o.app!=='drafting-space'||!o.doc)throw 0;
   const map={};for(const[src,url]of Object.entries(o.images||{})){const bl=await(await fetch(url)).blob();const k='l:'+newId();await Store.putBlob(k,bl);map[src]=k}
   const doc=normalizeDoc(o.doc);docMapSrcs(doc,s=>map[s]||s);
   const rec=newRecord(o.name||'Restored',S.folder==='all'?'':S.folder);rec.paper=o.paper||'light';rec.grid=o.grid||'dots';if(o.page)rec.page=o.page;rec.doc=doc;await Store.putProject(rec);busy();toast('Backup restored');await openProject(rec.id);Sync.soon()}
