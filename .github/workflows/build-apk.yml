@@ -1,0 +1,67 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack the project (first run only)
+        run: |
+          if [ -f bundle.tar.gz ]; then
+            tar -xzf bundle.tar.gz
+            git rm -q bundle.tar.gz
+            git add -A
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Unpack Drafting Space project"
+            git push
+          fi
+
+      - name: Add the PDF reader (pdf.js)
+        run: |
+          npm pack pdfjs-dist@6.2.108 --silent
+          tar -xzf pdfjs-dist-6.2.108.tgz
+          cp package/legacy/build/pdf.min.mjs app/src/main/assets/app/pdf.min.js
+          cp package/legacy/build/pdf.worker.min.mjs app/src/main/assets/app/pdf.worker.min.js
+          rm -rf package pdfjs-dist-6.2.108.tgz
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Build the APK
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Rename
+        run: cp app/build/outputs/apk/release/app-release.apk DraftingSpace.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DraftingSpace-APK
+          path: DraftingSpace.apk
+
+      - name: Publish to Releases (anyone can download, no login)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Drafting Space 1.0.${{ github.run_number }}
+          make_latest: true
+          files: DraftingSpace.apk
+          body: |
+            **To install on Android:** tap **DraftingSpace.apk** below to download it, open it, and if your phone asks, allow your browser to "install unknown apps". Updates install right over the old version and keep your drawings.
