@@ -11,6 +11,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.provider.OpenableColumns;
 import android.database.Cursor;
 import org.json.JSONObject;
@@ -40,7 +43,8 @@ import java.util.List;
 /**
  * Drafting Space for Android: the same app as the web version, bundled offline.
  * Pages are served from https://appassets.androidplatform.net/app/ so storage,
- * modules and workers behave like a normal website. Nothing goes online.
+ * modules and workers behave like a normal website. It only goes online to check
+ * GitHub for a newer version of itself (and download it when you tap Update).
  */
 public class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/app/index.html";
@@ -52,6 +56,7 @@ public class MainActivity extends Activity {
     private Uri cameraUri;
     private String pendingShare;
     private boolean pageReady = false;
+    private File pendingApk;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -243,6 +248,38 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingApk != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
+            File f = pendingApk;
+            pendingApk = null;
+            installApk(f);
+        }
+    }
+
+    private void js(final String code) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
+    private void installApk(File f) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                pendingApk = f;
+                toast("Allow Drafting Space to install updates, then come back");
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception e) {
+            js("window.DS_updFailed&&DS_updFailed('Couldn\\'t open the installer')");
+        }
+    }
+
+    @Override
     public void onBackPressed() {
         if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
@@ -263,8 +300,70 @@ public class MainActivity extends Activity {
         return n.isEmpty() ? "drawing" : n;
     }
 
-    /** Called from the web app to save and share exported files. */
+    /** Called from the web app to save and share exported files, and to update itself. */
     private class Bridge {
+        @JavascriptInterface
+        public int versionCode() {
+            try {
+                return (int) (Build.VERSION.SDK_INT >= 28
+                        ? getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode()
+                        : getPackageManager().getPackageInfo(getPackageName(), 0).versionCode);
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate(final String url) {
+            if (url == null || !url.startsWith("https://github.com/codyanay123411/drafting-space/")) {
+                js("window.DS_updFailed&&DS_updFailed('That update link isn\\'t from the Drafting Space page')");
+                return;
+            }
+            new Thread(() -> {
+                try {
+                    File dir = new File(getCacheDir(), "updates");
+                    if (!dir.exists()) dir.mkdirs();
+                    File out = new File(dir, "DraftingSpace.apk");
+                    String u = url;
+                    HttpURLConnection c = null;
+                    for (int hop = 0; hop < 6; hop++) {
+                        c = (HttpURLConnection) new URL(u).openConnection();
+                        c.setInstanceFollowRedirects(false);
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(30000);
+                        int code = c.getResponseCode();
+                        if (code >= 300 && code < 400) {
+                            String loc = c.getHeaderField("Location");
+                            c.disconnect();
+                            if (loc == null || !loc.startsWith("https://")) throw new Exception("bad redirect");
+                            u = loc;
+                            continue;
+                        }
+                        if (code != 200) throw new Exception("http " + code);
+                        break;
+                    }
+                    long total = c.getContentLengthLong();
+                    try (InputStream is = c.getInputStream(); FileOutputStream fo = new FileOutputStream(out)) {
+                        byte[] buf = new byte[65536];
+                        long got = 0;
+                        int n, last = -1;
+                        while ((n = is.read(buf)) > 0) {
+                            fo.write(buf, 0, n);
+                            got += n;
+                            if (total > 0) {
+                                int p = (int) (got * 100 / total);
+                                if (p != last) { last = p; js("window.DS_updProgress&&DS_updProgress(" + p + ")"); }
+                            }
+                        }
+                    }
+                    js("window.DS_updProgress&&DS_updProgress(100)");
+                    runOnUiThread(() -> installApk(out));
+                } catch (Exception e) {
+                    js("window.DS_updFailed&&DS_updFailed()");
+                }
+            }).start();
+        }
+
         @JavascriptInterface
         public void saveFile(String name, String mime, String base64) {
             try {
