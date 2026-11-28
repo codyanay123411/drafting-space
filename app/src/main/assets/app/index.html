@@ -616,8 +616,8 @@ function hit(it,x,y,r){
  if(it.fill&&(it.t==='rect'||it.t==='ell')){const b=bbox(it);if(x>=b.x1&&x<=b.x2&&y>=b.y1&&y<=b.y2)return true}
  const p=polyOf(it),rr=r+it.w/2;if(p.length===2)return Math.hypot(x-p[0],y-p[1])<rr;
  for(let i=0;i<p.length-2;i+=2)if(dSeg(x,y,p[i],p[i+1],p[i+2],p[i+3])<rr)return true;return false}
-function moveIt(it,dx,dy){if(it.t==='text'||it.t==='img'){it.x+=dx;it.y+=dy}else for(let i=0;i<it.p.length;i+=2){it.p[i]+=dx;it.p[i+1]+=dy}it._b=null}
-function scaleIt(it,ox,oy,s){const f=(v,o)=>o+(v-o)*s;
+function moveIt(it,dx,dy){if(it.q)for(let i=0;i<8;i+=2){it.q[i]+=dx;it.q[i+1]+=dy}if(it.t==='text'||it.t==='img'){it.x+=dx;it.y+=dy}else for(let i=0;i<it.p.length;i+=2){it.p[i]+=dx;it.p[i+1]+=dy}it._b=null}
+function scaleIt(it,ox,oy,s){const f=(v,o)=>o+(v-o)*s;if(it.q)for(let i=0;i<8;i+=2){it.q[i]=f(it.q[i],ox);it.q[i+1]=f(it.q[i+1],oy)}
  if(it.t==='text'){it.x=f(it.x,ox);it.y=f(it.y,oy);it.s*=s}else if(it.t==='img'){it.x=f(it.x,ox);it.y=f(it.y,oy);it.w*=s;it.h*=s}
  else{for(let i=0;i<it.p.length;i+=2){it.p[i]=f(it.p[i],ox);it.p[i+1]=f(it.p[i+1],oy)}it.w*=s}it._b=null}
 function unionBox(its){let b=null;for(const it of its){const q=it._b||(it._b=bbox(it));if(!b)b={...q};else{b.x1=Math.min(b.x1,q.x1);b.y1=Math.min(b.y1,q.y1);b.x2=Math.max(b.x2,q.x2);b.y2=Math.max(b.y2,q.y2)}}return b}
@@ -720,7 +720,16 @@ function paintStroke(c,it){
 function softSprite(col,px){px=Math.max(4,Math.min(256,Math.ceil(px)));const k='s'+col+'|'+px;let s=SPR.get(k);if(s)return s;
  s=document.createElement('canvas');s.width=s.height=px*2;const g=s.getContext('2d'),gr=g.createRadialGradient(px,px,0,px,px,px);gr.addColorStop(0,rgba(col,.45));gr.addColorStop(.45,rgba(col,.3));gr.addColorStop(1,rgba(col,0));g.fillStyle=gr;g.fillRect(0,0,px*2,px*2);
  if(SPR.size>64)SPR.clear();SPR.set(k,s);return s}
+// image placed by its 4 corners (TL,TR,BL,BR): one affine piece if it is a parallelogram, else two triangles
+function drawImgQuad(c,it){const im=imgFor(it.src),q=it.q;c.save();c.globalAlpha*=it.o??1;
+ if(!imgReady(im)){c.fillStyle='rgba(140,140,150,.18)';c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(q[2],q[3]);c.lineTo(q[6],q[7]);c.lineTo(q[4],q[5]);c.closePath();c.fill();c.restore();return}
+ const W_=im.naturalWidth,H_=im.naturalHeight,par=Math.hypot(q[6]-(q[2]+q[4]-q[0]),q[7]-(q[3]+q[5]-q[1]));
+ const aff=(s,d)=>triDraw(c,im,s,d);
+ if(par<.5){const a=(q[2]-q[0])/W_,b=(q[3]-q[1])/W_,cc=(q[4]-q[0])/H_,dd=(q[5]-q[1])/H_;c.transform(a,b,cc,dd,q[0],q[1]);c.drawImage(im,0,0);c.restore();return}
+ aff([0,0,W_,0,0,H_],[q[0],q[1],q[2],q[3],q[4],q[5]]);aff([W_,0,W_,H_,0,H_],[q[2],q[3],q[6],q[7],q[4],q[5]]);c.restore()}
+function imgQuadBox(it){let x1=1e12,y1=1e12,x2=-1e12,y2=-1e12;for(let i=0;i<8;i+=2){x1=Math.min(x1,it.q[i]);x2=Math.max(x2,it.q[i]);y1=Math.min(y1,it.q[i+1]);y2=Math.max(y2,it.q[i+1])}it.x=x1;it.y=y1;it.w=x2-x1;it.h=y2-y1}
 function drawItem(c,it){
+ if(it.t==='img'&&it.q){drawImgQuad(c,it);return}
  if(it.t==='img'){const im=imgFor(it.src);c.save();c.globalAlpha=it.o??1;if(imgReady(im))c.drawImage(im,it.x,it.y,it.w,it.h);else{c.fillStyle='rgba(140,140,150,.18)';c.fillRect(it.x,it.y,it.w,it.h)}c.restore();return}
  if(it.t==='text'){c.save();c.globalAlpha=it.o??1;c.fillStyle=it.c;c.font=tfont(it);c.textBaseline='top';it.txt.split('\n').forEach((l,i)=>c.fillText(l,it.x,it.y+i*it.s*1.25));c.restore();return}
  const comp=it.t==='erase'?'destination-out':'source-over',o=it.o??1;
@@ -1188,7 +1197,9 @@ function toFreeform(it){if(it.t==='rect'||it.t==='ell'){const q=polyOf(it);if(it
 function mapItems(f){if(f._mv===f.ver&&f._mi)return f._mi;const map=mapFn(f),plain=isAff(f)&&Math.abs(Math.sin(f.A.rot))<1e-6&&f.A.sx>0&&f.A.sy>0,maxSeg=Math.max(2,(f.box.x2-f.box.x1+f.box.y2-f.box.y1)/60);
  const out=f.its.map(it0=>{let it=JSON.parse(JSON.stringify(it0,strip));
   if(it.t==='text'){const b=textBox(it),k=localScale(f,map,b.x+b.w/2,b.y+b.h/2),c=map(b.x+b.w/2,b.y+b.h/2);it.s=it.s*k;const nb=textBox(it);it.x=c.x-nb.w/2;it.y=c.y-nb.h/2;return it}
-  if(it.t==='img'){const q=[map(it.x,it.y),map(it.x+it.w,it.y),map(it.x,it.y+it.h),map(it.x+it.w,it.y+it.h)],xs=q.map(o=>o.x),ys=q.map(o=>o.y);it.x=Math.min(...xs);it.y=Math.min(...ys);it.w=Math.max(...xs)-it.x;it.h=Math.max(...ys)-it.y;return it}
+  if(it.t==='img'){const q0=it.q||[it.x,it.y,it.x+it.w,it.y,it.x,it.y+it.h,it.x+it.w,it.y+it.h],q=[];for(let i=0;i<8;i+=2){const o=map(q0[i],q0[i+1]);q.push(o.x,o.y)}
+   const upright=Math.abs(q[1]-q[3])<1e-6&&Math.abs(q[0]-q[4])<1e-6&&q[2]>q[0]&&q[5]>q[1]&&Math.abs(q[6]-q[2])<1e-6&&Math.abs(q[7]-q[5])<1e-6;
+   if(upright){delete it.q;it.x=q[0];it.y=q[1];it.w=q[2]-q[0];it.h=q[5]-q[1]}else{it.q=q;imgQuadBox(it)}it._b=null;return it}
   if(!plain)it=toFreeform(it);
   const c=bbox(it),k=localScale(f,map,(c.x1+c.x2)/2,(c.y1+c.y2)/2);
   if(!isAff(f)&&(it.t==='stroke'||it.t==='erase'||it.t==='poly')){const d=densify(it.p,maxSeg,[it.pw,it.tl]);it.p=d.p;if(it.pw)it.pw=d.ex[0];if(it.tl)it.tl=d.ex[1]}
