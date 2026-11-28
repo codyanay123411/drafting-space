@@ -629,10 +629,19 @@ function decimate(p,rad,gap){const n=p.length>>1;if(n<3)return[p,rad];const q=[p
 function sweepFill(c,p,rad){if(!(p.length>>1))return;{let mx=0;for(let i=0;i<p.length>>1;i+=Math.max(1,(p.length>>1)/20|0))mx=Math.max(mx,rad(i));[p,rad]=decimate(p,rad,Math.max(.3,mx*.12))}const n=p.length>>1;const m_=c.getTransform(),sc=Math.hypot(m_.a,m_.b)||1;const cum=cumLen(p);let r=new Float64Array(n),mx=0;for(let i=0;i<n;i++){r[i]=Math.max(.05,rad(i));if(r[i]>mx)mx=r[i]}
  r=smoothAlong(r,cum,Math.min(mx*1.1,cum[n-1]*.18+.01));c.beginPath();
  const circ=i=>{const x=p[2*i],y=p[2*i+1];c.moveTo(x+r[i],y);c.arc(x,y,r[i],0,Math.PI*2)};
- circ(0);let px=0,py=0,has=false;
- for(let i=1;i<n;i++){const x0=p[2*i-2],y0=p[2*i-1],x1=p[2*i],y1=p[2*i+1];let dx=x1-x0,dy=y1-y0;const d=Math.hypot(dx,dy);if(d<1e-6)continue;dx/=d;dy/=d;const nx=-dy,ny=dx;
-  c.moveTo(x0+nx*r[i-1],y0+ny*r[i-1]);c.lineTo(x0-nx*r[i-1],y0-ny*r[i-1]);c.lineTo(x1-nx*r[i],y1-ny*r[i]);c.lineTo(x1+nx*r[i],y1+ny*r[i]);c.closePath();
-  if(has){const cr=dx*py-dy*px;if(dx*px+dy*py<0||Math.abs(cr)*r[i-1]*sc>.12)circ(i-1)}px=dx;py=dy;has=true}
+ // unit direction of each segment (skip zero-length ones by carrying the previous direction)
+ const sx=new Float64Array(n),sy=new Float64Array(n);let lx_=1,ly_=0;for(let i=1;i<n;i++){let dx=p[2*i]-p[2*i-2],dy=p[2*i+1]-p[2*i-1];const d=Math.hypot(dx,dy);if(d>1e-6){lx_=dx/d;ly_=dy/d}sx[i]=lx_;sy[i]=ly_}sx[0]=sx[1]||1;sy[0]=sy[1]||0;
+ // one shared normal per point (average of the two segments) -> neighbouring pieces share an exact edge: no cracks, no ledges
+ const Nx=new Float64Array(n),Ny=new Float64Array(n),sharp=new Uint8Array(n);
+ for(let i=0;i<n;i++){const a=i,b=Math.min(n-1,i+1);let tx=sx[a]+sx[b],ty=sy[a]+sy[b];const t=Math.hypot(tx,ty);if(t<1e-3){tx=sx[a];ty=sy[a];sharp[i]=1}else{tx/=t;ty/=t}if(sx[a]*sx[b]+sy[a]*sy[b]<.97)sharp[i]=1;Nx[i]=-ty;Ny[i]=tx}
+ const poly=q=>{let A=0;for(let k=0;k<q.length;k+=2){const m=(k+2)%q.length;A+=q[k]*q[m+1]-q[m]*q[k+1]}if(A<0){const o=[];for(let k=q.length-2;k>=0;k-=2)o.push(q[k],q[k+1]);q=o}c.moveTo(q[0],q[1]);for(let k=2;k<q.length;k+=2)c.lineTo(q[k],q[k+1]);c.closePath()};
+ const cross=(ax,ay,bx,by,cx,cy,dx,dy)=>{const d1=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax),d2=(bx-ax)*(dy-ay)-(by-ay)*(dx-ax),d3=(dx-cx)*(ay-cy)-(dy-cy)*(ax-cx),d4=(dx-cx)*(by-cy)-(dy-cy)*(bx-cx);return d1*d2<0&&d3*d4<0};
+ circ(0);
+ for(let i=1;i<n;i++){const x0=p[2*i-2],y0=p[2*i-1],x1=p[2*i],y1=p[2*i+1];if(Math.hypot(x1-x0,y1-y0)<1e-6)continue;
+  for(const sg of[1,-1]){const ax=x0+sg*Nx[i-1]*r[i-1],ay=y0+sg*Ny[i-1]*r[i-1],bx=x1+sg*Nx[i]*r[i],by=y1+sg*Ny[i]*r[i];
+   if(cross(x0,y0,ax,ay,x1,y1,bx,by)){sharp[i-1]=sharp[i]=1;continue} // the side folds over itself on a tight turn: leave it to the round joints
+   poly([x0,y0,ax,ay,bx,by,x1,y1])}}
+ for(let i=1;i<n-1;i++)if(sharp[i])circ(i);
  if(n>1)circ(n-1);c.fill('nonzero')}
 function outlineFill(c,p,rad){if((p.length>>1)<2)return;[p,rad]=decimate(p,rad,Math.max(.3,(rad(0,1,0)||1)*.25));const n=p.length>>1;if(n<2)return;const L=[],Rr=[],cap=[];let tx=1,ty=0;const cum=cumLen(p),win=Math.max(.5,Math.min(cum[n-1]*.08,rad(0)*1.2));let ia=0,ib=0;
  for(let i=0;i<n;i++){while(ia<i&&cum[ia]<cum[i]-win)ia++;while(ib<n-1&&cum[ib]<cum[i]+win)ib++;const a=Math.min(ia,Math.max(0,i-1)),b=Math.max(ib,Math.min(n-1,i+1));let dx=p[2*b]-p[2*a],dy=p[2*b+1]-p[2*a+1];const d=Math.hypot(dx,dy);if(d>1e-6){dx/=d;dy/=d;if(i>0&&dx*tx+dy*ty<.2)cap.push(i);tx=dx;ty=dy}
@@ -665,8 +674,8 @@ function paintStroke(c,it){
   walk(p,Math.max(r*.3,.5),(x,y)=>c.drawImage(sp,x-r,y-r,2*r,2*r));break}
  case'chalk':{const R=mulberry(seedOf(it.id||'x'));c.globalAlpha=A*.6;
   walk(p,Math.max(w*.18,.3),(x,y)=>{for(let k=0;k<9;k++){const a=R()*6.283,r=Math.sqrt(R())*w/2*(1+tm*1.2),s=w*(.05+R()*.1);c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s,s)}});c.globalAlpha=A;break}
- case'bpen':{if(n===1){c.beginPath();c.arc(p[0],p[1],w*.3,0,7);c.fill();break}let L=0;const cum=[0];for(let i=1;i<n;i++){L+=Math.hypot(p[2*i]-p[2*i-2],p[2*i+1]-p[2*i-1]);cum.push(L)}const tp=Math.min(L*.3,w*5)||1;
-  sweepFill(c,p,i=>{const e=Math.min(1,cum[i]/tp,(L-cum[i])/tp);return w*(.06+.94*Math.sqrt(Math.max(0,e)))*(.35+.75*pr(i))/2});break}
+ case'bpen':{if(n===1){c.beginPath();c.arc(p[0],p[1],w*.3,0,7);c.fill();break}let L=0;const cum=[0];for(let i=1;i<n;i++){L+=Math.hypot(p[2*i]-p[2*i-2],p[2*i+1]-p[2*i-1]);cum.push(L)}const off=it._off||0,tp=(it._open||off?w*5:Math.min(L*.3,w*5))||1;
+  sweepFill(c,p,i=>{const e=Math.min(1,(off+cum[i])/tp,it._open?1:(L-cum[i])/tp);return w*(.06+.94*Math.sqrt(Math.max(0,e)))*(.35+.75*pr(i))/2});break}
  case'water':{const R=mulberry(seedOf(it.id||'x'));c.lineCap='round';c.lineJoin='round';
   for(let k=0;k<5;k++){c.globalAlpha=A*.13;c.lineWidth=w*(.55+k*.11+R()*.06);smoothPath(c,p.map((v,i)=>v+(R()-.5)*w*.08));c.stroke()}
   c.globalAlpha=A*.22;walk(p,Math.max(w*.25,.4),(x,y)=>{for(let k=0;k<3;k++){const a=R()*6.283,r=(.3+R()*.2)*w,s=w*(.03+R()*.05);c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s,s)}});c.globalAlpha=A;break}
@@ -742,7 +751,7 @@ function renderBase(){paintBase();
  for(const L of D.layers){if(!shown(L))continue;renderLayer(lcan(L.id).getContext('2d'),L.id,fr(),v)}
  composeContent();bx.drawImage(content,0,0)}
 function renderLive(){lx.setTransform(1,0,0,1,0,0);lx.clearRect(0,0,live.width,live.height);worldT(lx);
- if(cur){const L=curL();if(cur.t==='erase'){const k={...cur,t:'stroke',b:'marker',c:C.paper,o:.85};drawItem(lx,k)}else{lx.save();lx.globalAlpha=L?effOp(L):1;if(maskEdit)lx.globalAlpha=.5;drawItem(lx,maskEdit?{...cur,c:'#7a7a86'}:cur);for(const q of symCopies(cur))drawItem(lx,maskEdit?{...q,c:'#7a7a86'}:q);lx.restore()}if(cur.t==='erase')for(const q of symCopies(cur))drawItem(lx,{...q,t:'stroke',b:'marker',c:C.paper,o:.85})}
+ if(cur){drawCurLive(curL());worldT(lx)}
  drawGradPreview(lx);worldT(lx);
  if(!playing)drawSelOverlay(lx);
  if(sel.length&&!playing){const its=fr().items.filter(i=>sel.includes(i.id));const b=unionBox(its);if(b){const d=6/Z,q=[toS(b.x1-d,b.y1-d),toS(b.x2+d,b.y1-d),toS(b.x2+d,b.y2+d),toS(b.x1-d,b.y2+d)],z=q[2];lx.setTransform(DPR,0,0,DPR,0,0);
@@ -939,7 +948,9 @@ function endP(e){pts.delete(e.pointerId);
  else if(['rmove','rrot','pmove','prot','parm'].includes(g.k))saveView();
  req()}
 live.addEventListener('pointerup',endP);
-live.addEventListener('pointercancel',e=>{if(gest&&(gest.k==='draw'||gest.k==='shape'))cur=null;endP(e)});
+live.addEventListener('pointercancel',e=>{if(gest&&(gest.k==='draw'||gest.k==='shape')&&cur&&cur.p.length<6)cur=null;endP(e)});
+function finishStrokeNow(){if(!gest||!cur||(gest.k!=='draw'&&gest.k!=='shape'))return;const id=[...pts.keys()][0];endP({pointerId:id,timeStamp:performance.now(),pointerType:gest.pen?'pen':'touch'})}
+window.addEventListener('blur',finishStrokeNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')finishStrokeNow()});
 live.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('gesturestart',e=>e.preventDefault());
 live.addEventListener('wheel',e=>{e.preventDefault();const p=pos(e),w=toW(p.x,p.y);
@@ -1456,6 +1467,24 @@ function penButton(e){if(e.pointerType!=='pen')return null;if(e.button===5||(e.b
 </script>
 <script>
 /* ================= Tier 2 + 3 ================= */
+
+/* ---------- live stroke: draw only what's new ----------
+   The finished part of the stroke is "frozen" into a screen-sized canvas once; each frame only the
+   last few dozen points are redrawn. Cost per frame stays flat no matter how long you hold the pen. */
+const WET={c:null,t:null,key:'',n:0,cum:[0],sid:''};
+function wetCanvas(k){let c=WET[k];if(!c){c=WET[k]=document.createElement('canvas')}if(c.width!==live.width||c.height!==live.height){c.width=live.width;c.height=live.height}return c}
+function strokeCum(it,upto){const a=WET.cum;if(WET.sid!==it.id){WET.sid=it.id;a.length=1}const p=it.p;for(let i=a.length;i<=upto;i++)a.push(a[i-1]+Math.hypot(p[2*i]-p[2*i-2],p[2*i+1]-p[2*i-1]));return a[upto]}
+function liveBase(){return cur.t==='erase'?{...cur,t:'stroke',b:'marker',c:C.paper}:maskEdit?{...cur,c:'#7a7a86'}:cur}
+function chunkOf(it,i0,i1,final){const q={...it,id:it.id+'.'+i0,o:1,p:it.p.slice(2*i0,2*i1+2),_off:strokeCum(cur,i0),_open:!final};if(it.pw)q.pw=it.pw.slice(i0,i1+1);if(it.tl)q.tl=it.tl.slice(i0,i1+1);return q}
+function drawChunk(c,it,i0,i1,final){const q=chunkOf(it,i0,i1,final);drawItem(c,q);for(const s of symCopies(q))drawItem(c,{...s,o:1})}
+function drawCurLive(L){const it=liveBase(),n=it.p.length>>1,o=(cur.t==='erase'?.85:(cur.o??1))*(L?effOp(L):1)*(maskEdit?.5:1);
+ const straight=!gest||gest.k!=='draw'||gest.quick||gest.edge!=null||gest.pd||it.t!=='stroke'||n<64;
+ if(straight){lx.save();lx.globalAlpha=o;drawItem(lx,{...it,o:1});for(const s of symCopies(it))drawItem(lx,{...s,o:1});lx.restore();WET.key='';return}
+ const W_=wetCanvas('c'),key=[cam.x,cam.y,Z,ROT,FLIPX,W_.width,W_.height,cur.id,cur.c,SYM.on].join();const wx=W_.getContext('2d');
+ if(WET.key!==key){WET.key=key;WET.n=0;wx.setTransform(1,0,0,1,0,0);wx.clearRect(0,0,W_.width,W_.height)}
+ const TAIL=24;if(n-WET.n>TAIL*2){worldT(wx);const i1=n-TAIL;drawChunk(wx,it,Math.max(0,WET.n-1),i1,false);WET.n=i1}
+ const T=wetCanvas('t'),tx=T.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,T.width,T.height);tx.drawImage(W_,0,0);worldT(tx);drawChunk(tx,it,Math.max(0,WET.n-1),n-1,true);
+ lx.save();lx.setTransform(1,0,0,1,0,0);lx.globalAlpha=o;lx.drawImage(T,0,0);lx.restore()}
 
 /* ---------- commit items (symmetry copies, bubbles) ---------- */
 function commitItems(its,L,stroke){if(!its.length)return;L=L||curL();
