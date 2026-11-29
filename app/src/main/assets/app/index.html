@@ -729,7 +729,9 @@ function paintStroke(c,it){
  case'spray':{const R=mulberry(seedOf(it.id||'x'));walk(p,Math.max(w*.08,.3,1/SC),(x,y,i)=>{const pp=.4+.8*pr(i|0),cnt=clamp(Math.round(w*SC/4),6,60);for(let k=0;k<cnt;k++){const a=R()*6.283,r=Math.pow(R(),.7)*w/2*(1+tm),s=clamp(w*.025,.35/SC,1.8/SC)*(.5+R());c.globalAlpha=A*(.25+.6*pp*R());c.fillRect(x+Math.cos(a)*r,y+Math.sin(a)*r,s,s)}});c.globalAlpha=A;break}
  case'soft':{const r=w/2,m=c.getTransform(),sp=softSprite(col,r*Math.hypot(m.a,m.b));walk(p,Math.max(r*.18,.4),(x,y,i)=>{const k=.6+.5*pr(i|0);c.drawImage(sp,x-r*k,y-r*k,2*r*k,2*r*k)});break}
  case'hatch':{c.lineWidth=clamp(w*.08,.35/SC,2.4/SC);c.lineCap='round';const ang=-Math.PI/4+tm*.6,ux=Math.cos(ang),uy=Math.sin(ang);c.beginPath();walk(p,Math.max(w*.16,c.lineWidth*2.2),(x,y,i)=>{const h=w*.5*(.55+.5*pr(i|0));c.moveTo(x-ux*h,y-uy*h);c.lineTo(x+ux*h,y+uy*h)});c.stroke();break}
- case'neon':{const gl=Math.min(w*2.2,10+w*.45);c.save();c.shadowColor=col;c.shadowBlur=gl*SC;c.lineWidth=w;smoothPath(c,pd);c.stroke();c.shadowBlur=gl*.5*SC;c.stroke();c.restore();c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=w*.35;smoothPath(c,pd);c.stroke();break}
+ case'neon':{const gl=Math.min(w*2.2,10+w*.45),a0=c.globalAlpha;smoothPath(c,pd);c.lineCap=c.lineJoin='round';
+  if(it._pass!=='core'){c.save();for(let i=0;i<12;i++){const k=2-i*.16;c.globalAlpha=a0*(.03+i*.006);c.lineWidth=w+gl*k*2;c.stroke()}c.restore();c.globalAlpha=a0;c.lineWidth=w;c.stroke()}
+  if(it._pass!=='glow'){c.save();c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=w*.35;c.stroke();c.restore()}break}
  default:c.lineWidth=w;smoothPath(c,p);c.stroke()}}
 function softSprite(col,px){px=Math.max(4,Math.min(256,Math.ceil(px)));const k='s'+col+'|'+px;let s=SPR.get(k);if(s)return s;
  s=document.createElement('canvas');s.width=s.height=px*2;const g=s.getContext('2d'),gr=g.createRadialGradient(px,px,0,px,px,px);gr.addColorStop(0,rgba(col,.45));gr.addColorStop(.45,rgba(col,.3));gr.addColorStop(1,rgba(col,0));g.fillStyle=gr;g.fillRect(0,0,px*2,px*2);
@@ -1566,12 +1568,14 @@ function liveBase(){return cur.t==='erase'?{...cur,t:'stroke',b:'marker',c:C.pap
 function chunkOf(it,i0,i1,final){const q={...it,id:it.id+'.'+i0,o:1,p:it.p.slice(2*i0,2*i1+2),_off:strokeCum(cur,i0),_open:!final};if(it.pw)q.pw=it.pw.slice(i0,i1+1);if(it.tl)q.tl=it.tl.slice(i0,i1+1);return q}
 function drawChunk(c,it,i0,i1,final){const q=chunkOf(it,i0,i1,final);drawItem(c,q);for(const s of symCopies(q))drawItem(c,{...s,o:1})}
 function drawCurLive(L){const it=liveBase(),n=it.p.length>>1,o=(cur.t==='erase'?.85:(cur.o??1))*(L?effOp(L):1)*(maskEdit?.5:1);
- const straight=!gest||gest.k!=='draw'||gest.quick||gest.edge!=null||gest.pd||it.t!=='stroke'||n<64;
+ const straight=it.b==='neon'||!gest||gest.k!=='draw'||gest.quick||gest.edge!=null||gest.pd||it.t!=='stroke'||n<64;
  if(straight){lx.save();lx.globalAlpha=o;drawItem(lx,{...it,o:1});for(const s of symCopies(it))drawItem(lx,{...s,o:1});lx.restore();WET.key='';return}
  const W_=wetCanvas('c'),key=[cam.x,cam.y,Z,ROT,FLIPX,W_.width,W_.height,cur.id,cur.c,SYM.on].join();const wx=W_.getContext('2d');
  if(WET.key!==key){WET.key=key;WET.n=0;wx.setTransform(1,0,0,1,0,0);wx.clearRect(0,0,W_.width,W_.height)}
- const TAIL=24;if(n-WET.n>TAIL*2){worldT(wx);const i1=n-TAIL;drawChunk(wx,it,Math.max(0,WET.n-1),i1,false);WET.n=i1}
- const T=wetCanvas('t'),tx=T.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,T.width,T.height);tx.drawImage(W_,0,0);worldT(tx);drawChunk(tx,it,Math.max(0,WET.n-1),n-1,true);
+ const two=it.b==='neon',K_=two?wetCanvas('k'):null,kx=two?K_.getContext('2d'):null;if(two&&WET.n===0){kx.setTransform(1,0,0,1,0,0);kx.clearRect(0,0,K_.width,K_.height)}
+ const TAIL=24;if(n-WET.n>TAIL*2){worldT(wx);const i1=n-TAIL;if(two){drawChunk(wx,{...it,_pass:'glow'},Math.max(0,WET.n-1),i1,false);worldT(kx);drawChunk(kx,{...it,_pass:'core'},Math.max(0,WET.n-1),i1,false)}else drawChunk(wx,it,Math.max(0,WET.n-1),i1,false);WET.n=i1}
+ const T=wetCanvas('t'),tx=T.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,T.width,T.height);tx.drawImage(W_,0,0);worldT(tx);
+ if(two){drawChunk(tx,{...it,_pass:'glow'},Math.max(0,WET.n-1),n-1,true);tx.setTransform(1,0,0,1,0,0);tx.drawImage(K_,0,0);worldT(tx);drawChunk(tx,{...it,_pass:'core'},Math.max(0,WET.n-1),n-1,true)}else drawChunk(tx,it,Math.max(0,WET.n-1),n-1,true);
  lx.save();lx.setTransform(1,0,0,1,0,0);lx.globalAlpha=o;lx.drawImage(T,0,0);lx.restore()}
 
 /* ---------- commit items (symmetry copies, bubbles) ---------- */
@@ -1878,7 +1882,7 @@ function openCanvasPicker(change){popKind=null;const cur=change&&P?P.page:undefi
 /* ---------- debug log (PC only, off by default) ----------
    Records what the pen and keyboard actually send, errors, slow moments and stroke stats,
    so a problem can be sent as a text file. Nothing about the drawing itself is recorded. */
-const BUILD_ID='20261128-2347';
+const BUILD_ID='20261129-0103';
 const DBG={on:false,pen:false,log:[],max:3000,t0:performance.now(),down:new Map(),obs:null,raf:0,lastF:0,live:null,
  isPC(){return !ANDROID&&!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))},
  add(kind,msg){const t=((performance.now()-this.t0)/1000).toFixed(3);this.log.push(t+'s '+kind.padEnd(6)+' '+msg);if(this.log.length>this.max)this.log.splice(0,this.log.length-this.max);this.persist()},
