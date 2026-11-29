@@ -42,6 +42,12 @@
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/json" />
             </intent-filter>
+            <!-- "Share → Drafting Space" for a link to a picture (from a browser) -->
+            <intent-filter android:label="Trace in Drafting Space">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <intent-filter android:label="Drafting Space">
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />

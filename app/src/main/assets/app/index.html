@@ -282,6 +282,15 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .lay{touch-action:pan-y}.lay.msel{box-shadow:inset 0 0 0 2px var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .mbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px;margin-bottom:6px;border-radius:12px;background:var(--panel2)}.mbar b{flex:1;font-size:13px}.mbar .pill{padding:6px 10px;font-size:12px}
 .fr .hold{position:absolute;right:3px;top:2px;font-size:10px;font-style:normal;font-weight:800;color:#fff;background:var(--acc);border-radius:4px;padding:0 4px}
+#tchip{position:fixed;z-index:30;right:12px;top:calc(72px + var(--sat));display:flex;align-items:center;gap:2px;padding:4px 6px;border-radius:14px}#tchip input{width:84px}#tchip .ib[aria-pressed=true]{background:var(--acc);color:#fff}
+@media (max-width:760px){#tchip{top:calc(118px + var(--sat));right:8px}}
+.lay.trc{background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(76,141,255,.07) 8px 16px)}
+#prep{position:fixed;inset:0;z-index:90;background:rgba(10,10,12,.74);display:flex;align-items:center;justify-content:center;padding:12px}
+#prep .pc{background:var(--panel);color:var(--tx);border-radius:18px;width:min(1040px,100%);max-height:100%;display:flex;gap:14px;padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#prep .pv{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#d8d8d8 0 25%,#fff 0 50%) 0 0/18px 18px;border-radius:12px;position:relative;min-height:260px;overflow:hidden}
+#prep canvas{max-width:100%;max-height:78vh;display:block;touch-action:none;cursor:crosshair}#pp-hint{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:12px;font-weight:700;color:#111;text-shadow:0 0 4px #fff}
+#prep .pctl{width:310px;flex:none;overflow-y:auto;max-height:calc(100vh - 52px)}#prep .seg{width:100%}
+@media (max-width:760px){#prep .pc{flex-direction:column;overflow-y:auto}#prep .pctl{width:auto;max-height:none}#prep canvas{max-height:42vh}}
 </style>
 </head>
 <body>
@@ -385,7 +394,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   <button data-t="text" data-i="text" data-l="Text" title="Text (T)"></button>
   <i class="q-sep"></i>
   <button id="b-guides" data-i="ruler" data-l="Guides" title="Ruler, protractor, grid and paper"></button>
-  <button id="b-add" data-i="scan" data-l="Insert" title="Insert: scan, photo, PDF or art from another app"></button>
+  <button id="b-add" data-i="scan" data-l="Insert" title="Insert: scan, photo, PDF or art from another app"></button><button id="b-trace" data-i="ref" data-l="Trace" title="Trace a photo — paste, drop or link any picture"></button>
   <button id="b-anim" data-i="film" data-l="Animate" title="Animation frames"></button>
   <button id="b-flip" data-i="fliph" data-l="Flip" title="Flip the canvas view (H) — check proportions"></button>
   <i class="q-sep"></i>
@@ -595,7 +604,7 @@ const centerW=()=>toW(W/2,H/2);
 function view(){if(!ROT)return{x1:cam.x,y1:cam.y,x2:cam.x+W/Z,y2:cam.y+H/Z};const q=[toW(0,0),toW(W,0),toW(0,H),toW(W,H)],xs=q.map(o=>o.x),ys=q.map(o=>o.y);return{x1:Math.min(...xs),y1:Math.min(...ys),x2:Math.max(...xs),y2:Math.max(...ys)}}
 const fr=()=>D.frames[cf];
 const layer=id=>D.layers.find(l=>l.id===id);
-const curL=()=>layer(cl)||D.layers.filter(l=>l.kind!=='group').pop();
+const curL=()=>{let L=layer(cl);if(L&&L.trace){const o=D.layers.filter(l=>l.kind!=='group'&&!l.trace).pop();if(o){cl=o.id;L=o}}return L||D.layers.filter(l=>l.kind!=='group'&&!l.trace).pop()||D.layers.filter(l=>l.kind!=='group').pop()};
 const toast=(t,ms=1700)=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),ms)};
 const busy=(t)=>{$('#busy').classList.toggle('hide',!t);if(t)$('#busy-t').textContent=t};
 function hexRgb(h){h=String(h).replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16)||0;return[n>>16&255,n>>8&255,n&255]}
@@ -963,7 +972,7 @@ if(gest.k==='symc'||gest.k.startsWith('vp')||gest.k.startsWith('el')){guideMove(
  if(gest.k==='prot'){prot.a=snapAng(Math.atan2(p.y-prot.y,p.x-prot.x));req();return}
  if(gest.k==='parm'){const l=loc(prot,p);let d=Math.atan2(-l.v,l.u)*180/Math.PI;if(d<-90)d=180;d=clamp(d,0,180);prot.arm=Math.abs(d-Math.round(d))<.5?Math.round(d):d;req();return}
  if(gest.k==='draw'){const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];if(gest.pen)hover=p;
-  for(const ev of evs){let sp=pos(ev);if(gest.edge!=null)sp=onEdge(sp,gest.edge);else if(gest.eg)sp=ellProj(sp,gest.eg);let w=toW(sp.x,sp.y);
+  for(const ev of evs){let sp=pos(ev);if(gest.edge!=null)sp=onEdge(sp,gest.edge);else if(gest.eg)sp=ellProj(sp,gest.eg);let w=toW(sp.x,sp.y);if(TRC.mag&&cur&&cur.t==='stroke')w=magSnap(w);
    if(gest.quick){if(gest.qshape)continue;const P0=cur.p;if(S.snap){const a=snapAng(Math.atan2(w.y-P0[1],w.x-P0[0])),L=Math.hypot(w.x-P0[0],w.y-P0[1]);w={x:P0[0]+L*Math.cos(a),y:P0[1]+L*Math.sin(a)}}P0[2]=w.x;P0[3]=w.y;continue}
    if(perspSnap(gest,w,sp))continue;
    if(gest.edge!=null){cur.p=[cur.p[0],cur.p[1],w.x,w.y];if(cur.pw)cur.pw=[.7,.7];const L=Math.hypot(w.x-cur.p[0],w.y-cur.p[1])/G;gest.read={x:p.x,y:p.y,t:L.toFixed(2)+' u'};continue}
@@ -1882,7 +1891,7 @@ function openCanvasPicker(change){popKind=null;const cur=change&&P?P.page:undefi
 /* ---------- debug log (PC only, off by default) ----------
    Records what the pen and keyboard actually send, errors, slow moments and stroke stats,
    so a problem can be sent as a text file. Nothing about the drawing itself is recorded. */
-const BUILD_ID='20261129-0103';
+const BUILD_ID='20261129-0130';
 const DBG={on:false,pen:false,log:[],max:3000,t0:performance.now(),down:new Map(),obs:null,raf:0,lastF:0,live:null,
  isPC(){return !ANDROID&&!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))},
  add(kind,msg){const t=((performance.now()-this.t0)/1000).toFixed(3);this.log.push(t+'s '+kind.padEnd(6)+' '+msg);if(this.log.length>this.max)this.log.splice(0,this.log.length-this.max);this.persist()},
@@ -2164,9 +2173,9 @@ async function exportPSD(){if(!P||!D)return;if(FLT)commitFloat();const F=fr();bu
    for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){const i=((y+y1)*W_+xx+x1)*4,o=y*w+xx;ch[0][o]=d[i+3];ch[1][o]=d[i];ch[2][o]=d[i+1];ch[3][o]=d[i+2]}
    return{x1,y1,x2:x2+1,y2:y2+1,ch:ch.map(c=>packRows(c,w,h)),h}};
   // flatten groups into PSD order (bottom -> top), with folder markers
-  const recs=[],kids=g=>D.layers.filter(L=>(L.g||null)===g&&(g===null?!L.g||!D.layers.some(q=>q.id===L.g):true));
+  const recs=[],kids=g=>D.layers.filter(L=>!L.trace&&(L.g||null)===g&&(g===null?!L.g||!D.layers.some(q=>q.id===L.g):true));
   const emit=list=>{for(const L of list){if(isGroup(L)){recs.push({div:true,name:'</Layer group>'});emit(kids(L.id));recs.push({folder:true,L,name:L.name})}else recs.push({L,name:L.name})}};
-  emit(D.layers.filter(L=>!L.g||!D.layers.some(q=>q.id===L.g)));
+  emit(D.layers.filter(L=>!L.trace&&!L.g||!D.layers.some(q=>q.id===L.g)));
   for(const r of recs)if(r.L&&!r.folder)r.px=layerPix(r.L);
   const w=PSDW();
   w.str('8BPS');w.u16(1);for(let i=0;i<6;i++)w.u8(0);w.u16(3);w.u32(H_);w.u32(W_);w.u16(8);w.u16(3);w.u32(0);w.u32(0);
@@ -3316,6 +3325,266 @@ window.DS_receive=async list=>{await BOOT;try{const files=list.map(o=>{const bin
  if(!$('#scan').classList.contains('hide'))closeScan();closePop();await importFiles(files,true)}catch(_){toast('Couldn’t open the shared file')}};
 </script>
 <script>
+/* =====================================================================
+   Tracing: Photo prep (background removal, crop, turn, look) for any picture
+   you paste / drop / link / share, a tracing layer that's never exported,
+   auto lines, auto colors and a magnetic pen.
+   ===================================================================== */
+const TRC={mag:false,magK:'gentle',an:null,prev:null,peek:false};
+const defPrep=()=>({rot:0,flip:false,crop:null,bg:false,tol:28,seeds:[],tone:'color',br:0,ct:0});
+const traceL=()=>D&&D.layers.find(l=>l.trace);
+const traceIt=()=>{const L=traceL();if(!L)return null;return fr().items.find(i=>i.L===L.id&&i.t==='img')||null};
+
+/* ---------- loading pictures ---------- */
+const loadImg=src=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('not a picture'));im.src=src});
+function imgToCanvas(im,max=2400){const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,s=Math.min(1,max/Math.max(iw,ih)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(iw*s));c.height=Math.max(1,Math.round(ih*s));c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c}
+async function blobToCanvas(b){const u=URL.createObjectURL(b);try{return imgToCanvas(await loadImg(u))}finally{URL.revokeObjectURL(u)}}
+function realImageURL(u){try{const x=new URL(u),q=x.searchParams;for(const k of['imgurl','mediaurl','imgrefurl','url','u','img','image','src']){const v=q.get(k);if(v&&/^https?:\/\//.test(v)&&/\.(png|jpe?g|gif|webp|bmp|avif)(\?|$)/i.test(v))return v}}catch(_){}return u}
+async function urlToCanvas(u,depth=0){u=realImageURL(String(u).trim());if(/^data:image\//.test(u))return imgToCanvas(await loadImg(u));
+ try{const r=await fetch(u,{mode:'cors'});if(r.ok){const ct=r.headers.get('content-type')||'';if(ct.startsWith('image/'))return await blobToCanvas(await r.blob());
+  if(ct.includes('html')&&depth<1){const t=await r.text(),m=t.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i)||t.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image/i)||t.match(/<img[^>]+src=["'](https?:[^"']+)/i);if(m)return urlToCanvas(new URL(m[1],u).href,depth+1)}}}catch(_){}
+ try{const im=new Image();im.crossOrigin='anonymous';await new Promise((res,rej)=>{im.onload=res;im.onerror=rej;im.src=u});const c=imgToCanvas(im);c.getContext('2d').getImageData(0,0,1,1);return c}catch(_){}
+ return null}
+const looksURL=t=>/^(https?:\/\/\S+|data:image\/[a-z+]+;base64,)/i.test(String(t||'').trim());
+async function photoFromURL(u,mode){busy('Getting the picture…');const c=await urlToCanvas(u).catch(()=>null);busy();
+ if(!c)return toast('That site won’t let pictures be copied by link — right-click the picture → Copy image, then paste here (Ctrl+V)',4200);openPrep(c,{mode})}
+async function photoFromBlob(b,mode){try{openPrep(await blobToCanvas(b),{mode})}catch(_){toast('Couldn’t read that picture')}}
+
+/* ---------- the prep pipeline ---------- */
+function gaussBlur(f,w,h,sig){if(sig<.3)return f;let a=f,b=new Float32Array(f.length);const r=Math.max(1,Math.round(sig*.95));
+ for(let pass=0;pass<3;pass++){for(let y=0;y<h;y++){let acc=0;const o=y*w;for(let x=-r;x<=r;x++)acc+=a[o+clamp(x,0,w-1)];for(let x=0;x<w;x++){b[o+x]=acc/(2*r+1);acc+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)]}}
+  for(let x=0;x<w;x++){let acc=0;for(let y=-r;y<=r;y++)acc+=b[clamp(y,0,h-1)*w+x];for(let y=0;y<h;y++){a===f&&(a=new Float32Array(f.length));a[y*w+x]=acc/(2*r+1);acc+=b[Math.min(h-1,y+r+1)*w+x]-b[Math.max(0,y-r)*w+x]}}}return a}
+function turnCanvas(src,s){const r=((s.rot||0)%360+360)%360,sw=r%180?src.height:src.width,sh=r%180?src.width:src.height,c=document.createElement('canvas');c.width=sw;c.height=sh;const g=c.getContext('2d');
+ g.translate(sw/2,sh/2);g.rotate(r*Math.PI/180);if(s.flip)g.scale(-1,1);g.drawImage(src,-src.width/2,-src.height/2);return c}
+function bgMask(d,w,h,s){const N=w*h,T=(s.tol/100)*255*1.25,T2=T*T,m=new Uint8Array(N),st=new Int32Array(N);
+ const flood=(starts,ref,val,tgt)=>{let n=0;for(const i of starts){if(tgt[i]===val)continue;st[n++]=i;tgt[i]=val}
+  while(n){const i=st[--n],x=i%w;for(const j of[x>0?i-1:-1,x<w-1?i+1:-1,i-w,i+w]){if(j<0||j>=N||tgt[j]===val)continue;const k=j*4;
+   if(d[k+3]>=16){const dr=d[k]-ref[0],dg=d[k+1]-ref[1],db=d[k+2]-ref[2];if(dr*dr+dg*dg+db*db>T2)continue}tgt[j]=val;st[n++]=j}}};
+ const col=i=>[d[i*4],d[i*4+1],d[i*4+2]];
+ for(let i=0;i<N;i++)if(d[i*4+3]<16)m[i]=1;
+ if(s.bg){const bord=[];for(let x=0;x<w;x++)bord.push(x,(h-1)*w+x);for(let y=1;y<h-1;y++)bord.push(y*w,y*w+w-1);
+  // the background = the colors that fill most of the edge (a subject touching the edge isn't treated as background)
+  const bins=new Map();for(const i of bord){if(d[i*4+3]<16)continue;const q=((d[i*4]>>4)<<8)|((d[i*4+1]>>4)<<4)|(d[i*4+2]>>4);let e=bins.get(q);if(!e)bins.set(q,e=[0,0,0,0]);e[0]+=d[i*4];e[1]+=d[i*4+1];e[2]+=d[i*4+2];e[3]++}
+  const tot=[...bins.values()].reduce((a,e)=>a+e[3],0)||1,refs=[...bins.values()].filter(e=>e[3]>=tot*.08).map(e=>[e[0]/e[3],e[1]/e[3],e[2]/e[3]]);
+  if(!refs.length&&bins.size){const e=[...bins.values()].sort((a,b)=>b[3]-a[3])[0];refs.push([e[0]/e[3],e[1]/e[3],e[2]/e[3]])}
+  for(const i of bord){if(d[i*4+3]<16){flood([i],[255,255,255],1,m);continue}if(m[i])continue;const c=col(i);let best=null,bd=1e12;for(const r of refs){const dd=(c[0]-r[0])**2+(c[1]-r[1])**2+(c[2]-r[2])**2;if(dd<bd){bd=dd;best=r}}if(best&&bd<=T2)flood([i],best,1,m)}}
+ for(const sd of s.seeds||[]){if(sd.k)continue;const x=clamp(Math.round(sd.u*w),0,w-1),y=clamp(Math.round(sd.v*h),0,h-1),i=y*w+x;flood([i],col(i),1,m)}
+ for(const sd of s.seeds||[])if(sd.k){const x=clamp(Math.round(sd.u*w),0,w-1),y=clamp(Math.round(sd.v*h),0,h-1),i=y*w+x,kk=new Uint8Array(N);flood([i],col(i),1,kk);for(let j=0;j<N;j++)if(kk[j]&&d[j*4+3]>=16)m[j]=0}
+ return m}
+function prepRender(src,s,max){let c=turnCanvas(src,s);if(s.crop){const k=s.crop,x=Math.round(k.x*c.width),y=Math.round(k.y*c.height),w=Math.max(1,Math.round(k.w*c.width)),h=Math.max(1,Math.round(k.h*c.height)),t=document.createElement('canvas');t.width=w;t.height=h;t.getContext('2d').drawImage(c,-x,-y);c=t}
+ const sc=Math.min(1,max/Math.max(c.width,c.height)),o=document.createElement('canvas');o.width=Math.max(1,Math.round(c.width*sc));o.height=Math.max(1,Math.round(c.height*sc));const g=o.getContext('2d');g.drawImage(c,0,0,o.width,o.height);
+ if(s.bg||(s.seeds&&s.seeds.length)){const ms=Math.min(1,700/Math.max(o.width,o.height)),mw=Math.max(1,Math.round(o.width*ms)),mh=Math.max(1,Math.round(o.height*ms)),mc=document.createElement('canvas');mc.width=mw;mc.height=mh;const mg=mc.getContext('2d');mg.drawImage(o,0,0,mw,mh);
+  const md=mg.getImageData(0,0,mw,mh),m=bgMask(md.data,mw,mh,s);for(let i=0;i<mw*mh;i++){md.data[i*4+3]=m[i]?0:255}mg.putImageData(md,0,0);
+  const sm=document.createElement('canvas');sm.width=mw;sm.height=mh;const sg=sm.getContext('2d');sg.filter='blur(0.6px)';sg.drawImage(mc,0,0);if(sg.filter==='none'||!sg.filter)sg.drawImage(mc,0,0);
+  g.globalCompositeOperation='destination-in';g.imageSmoothingQuality='high';g.drawImage(sm,0,0,o.width,o.height);g.globalCompositeOperation='source-over'}
+ if(s.tone!=='color'||s.br||s.ct){const im=g.getImageData(0,0,o.width,o.height),d=im.data,n=o.width*o.height,kc=1+s.ct/100,kb=s.br*1.28;
+  for(let i=0;i<n*4;i+=4)for(let j=0;j<3;j++)d[i+j]=(d[i+j]-128)*kc+128+kb;
+  if(s.tone==='gray'){for(let i=0;i<n*4;i+=4){const l=d[i]*.3+d[i+1]*.59+d[i+2]*.11;d[i]=d[i+1]=d[i+2]=l}}
+  else if(s.tone==='blue'){for(let i=0;i<n*4;i+=4){const l=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)/255;d[i+3]=d[i+3]*clamp((1-l)*1.15,0,1);d[i]=47;d[i+1]=125;d[i+2]=225}}
+  else if(s.tone==='sketch'){const L=new Float32Array(n);for(let i=0;i<n;i++){const k=i*4;L[i]=(d[k]*.3+d[k+1]*.59+d[k+2]*.11)/255*(d[k+3]/255)+(1-d[k+3]/255)}
+   const sg=Math.max(.8,Math.max(o.width,o.height)/900),b1=gaussBlur(L,o.width,o.height,sg),b2=gaussBlur(L,o.width,o.height,sg*1.8);for(let i=0;i<n;i++){const v=clamp((b2[i]-b1[i])*14,0,1);const k=i*4;d[k]=d[k+1]=d[k+2]=40;d[k+3]=v*255}}
+  g.putImageData(im,0,0)}
+ return o}
+
+/* ---------- Photo prep sheet ---------- */
+let PREP=null;
+function openPrep(src,o={}){if(!D)return toast('Open a drawing first');if(edit)commitText();
+ const def=S.prepDef||{},s=o.prep?JSON.parse(JSON.stringify(o.prep)):{...defPrep(),bg:!!def.bg,tol:def.tol??28,tone:def.tone||'color',br:def.br||0,ct:def.ct||0};
+ const mode=o.mode||(o.editing?'trace':def.mode||'trace');
+ if(S.prepAuto&&!o.editing&&!o.force){placePrep(src,s,mode,o);return}
+ PREP={src,s,mode,o,tap:'r',crop:false};let el=$('#prep');if(el)el.remove();el=document.createElement('div');el.id='prep';document.body.appendChild(el);
+ const lab=t=>`<span style="width:82px;color:var(--mute);font-size:12px;font-weight:700">${t}</span>`,sl=(id,l,min,max,v)=>`<div class="row" style="margin-top:6px">${lab(l)}<input type="range" id="${id}" min="${min}" max="${max}" value="${v}"><span id="${id}v" style="width:34px;text-align:right;font-size:12px;font-weight:700">${v}</span></div>`;
+ el.innerHTML=`<div class="pc"><div class="pv"><canvas id="pp-c"></canvas><div id="pp-hint"></div></div><div class="pctl">
+  <div class="row" style="justify-content:space-between;margin-bottom:4px"><b style="font-size:17px">${o.editing?'Edit photo':'Photo prep'}</b><button class="ib" id="pp-x" aria-label="Cancel">${svg('x')}</button></div>
+  ${o.editing?'':`<div class="sec">Use it as</div>${seg('pp-mode',[['trace','Tracing photo'],['pic','Picture']],mode)}`}
+  <div class="sec">Background</div>${tog('pp-bg','Remove background',s.bg,'Clears the area around your subject')}${sl('pp-tol','TOLERANCE',4,90,s.tol)}
+  <div class="row" style="margin-top:8px;gap:6px">${seg('pp-tap',[['r','Tap = remove'],['k','Tap = keep']],'r')}<button class="pill" id="pp-und" title="Undo last tap">${svg('undo')}</button></div>
+  <p style="color:var(--mute);font-size:12px;margin:6px 2px 0">Tap the picture to remove a spot (or protect one with “keep”).</p>
+  <div class="sec">Crop & turn</div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="pill" id="pp-crop">${svg('rect')}<span>Crop</span></button><button class="pill" id="pp-rot">${svg('rotate')}Rotate</button><button class="pill" id="pp-flip">${svg('fliph')}Flip</button></div>
+  <div class="sec">Look</div>${seg('pp-tone',[['color','Color'],['gray','Gray'],['blue','Blue lines'],['sketch','Sketch']],s.tone)}${sl('pp-br','BRIGHTNESS',-60,60,s.br)}${sl('pp-ct','CONTRAST',-60,80,s.ct)}
+  ${o.editing?'':tog('pp-auto','Do this automatically next time',false,'Skips this screen and uses these choices · change it in Trace → Photo settings')}
+  <div class="row" style="gap:8px;margin-top:12px"><button class="pill" id="pp-cancel" style="flex:1">Cancel</button><button class="pill pri" id="pp-ok" style="flex:2">${o.editing?'Apply':'Place it'}</button></div></div></div>`;
+ paintIcons&&paintIcons(el);
+ const cv=$('#pp-c'),rq=()=>{clearTimeout(PREP.t);PREP.t=setTimeout(prepDraw,50)};PREP.rq=rq;
+ const close=()=>{el.remove();PREP=null};$('#pp-x').onclick=close;$('#pp-cancel').onclick=close;
+ if(!o.editing)bindSeg($('#pp-mode'),v=>{PREP.mode=v});bindTog('pp-bg',v=>{s.bg=v;rq()});bindSeg($('#pp-tap'),v=>{PREP.tap=v});bindSeg($('#pp-tone'),v=>{s.tone=v;rq()});
+ for(const[id,k]of[['pp-tol','tol'],['pp-br','br'],['pp-ct','ct']])$('#'+id).oninput=e=>{s[k]=+e.target.value;$('#'+id+'v').textContent=e.target.value;if(k==='tol'&&!s.bg&&!(s.seeds||[]).length){s.bg=true;$('#pp-bg').setAttribute('aria-pressed','true')}rq()};
+ $('#pp-und').onclick=()=>{s.seeds.pop();rq()};
+ $('#pp-rot').onclick=()=>{s.rot=(s.rot+90)%360;s.crop=null;s.seeds=[];rq()};$('#pp-flip').onclick=()=>{s.flip=!s.flip;s.crop=null;s.seeds=[];rq()};
+ $('#pp-crop').onclick=()=>{PREP.crop=!PREP.crop;if(PREP.crop){PREP.ck=s.crop?{...s.crop}:{x:.05,y:.05,w:.9,h:.9}}else{s.crop=PREP.ck;s.seeds=[]}$('#pp-crop span').textContent=PREP.crop?'Done cropping':'Crop';$('#pp-crop').classList.toggle('pri',PREP.crop);rq()};
+ $('#pp-ok').onclick=()=>{if(PREP.crop){s.crop=PREP.ck;s.seeds=[]}const auto=$('#pp-auto')&&$('#pp-auto').getAttribute('aria-pressed')==='true';
+  S.prepDef={mode:PREP.mode,bg:s.bg,tol:s.tol,tone:s.tone,br:s.br,ct:s.ct};if(auto)S.prepAuto=true;saveSettings();const m=PREP.mode;close();placePrep(src,s,m,o)};
+ // tapping / cropping on the preview
+ let drag=null;const at=e=>{const r=cv.getBoundingClientRect();return{u:(e.clientX-r.left)/r.width,v:(e.clientY-r.top)/r.height,r}};
+ cv.addEventListener('pointerdown',e=>{const p=at(e);try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  if(PREP.crop){const k=PREP.ck,hs=18/p.r.width,vs=18/p.r.height;const cs=[['tl',k.x,k.y],['tr',k.x+k.w,k.y],['bl',k.x,k.y+k.h],['br',k.x+k.w,k.y+k.h]];const hit=cs.find(([,x,y])=>Math.abs(p.u-x)<hs&&Math.abs(p.v-y)<vs);
+   drag={h:hit?hit[0]:(p.u>k.x&&p.u<k.x+k.w&&p.v>k.y&&p.v<k.y+k.h?'mv':null),p0:p,k0:{...k}};return}
+  drag={tap:true,p0:p}});
+ cv.addEventListener('pointermove',e=>{if(!drag||!drag.h)return;const p=at(e),k=PREP.ck,k0=drag.k0,du=p.u-drag.p0.u,dv=p.v-drag.p0.v,mn=.04;
+  if(drag.h==='mv'){k.x=clamp(k0.x+du,0,1-k0.w);k.y=clamp(k0.y+dv,0,1-k0.h)}
+  else{let x1=k0.x,y1=k0.y,x2=k0.x+k0.w,y2=k0.y+k0.h;if(drag.h[1]==='l')x1=clamp(x1+du,0,x2-mn);else x2=clamp(x2+du,x1+mn,1);if(drag.h[0]==='t')y1=clamp(y1+dv,0,y2-mn);else y2=clamp(y2+dv,y1+mn,1);Object.assign(k,{x:x1,y:y1,w:x2-x1,h:y2-y1})}prepDraw()});
+ cv.addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d||!d.tap)return;const p=at(e);if(Math.hypot((p.u-d.p0.u)*p.r.width,(p.v-d.p0.v)*p.r.height)>8)return;
+  s.seeds.push({u:clamp(p.u,0,1),v:clamp(p.v,0,1),k:PREP.tap==='k'?1:0});rq()});
+ prepDraw()}
+function prepDraw(){if(!PREP)return;const{src,s}=PREP,cv=$('#pp-c');if(!cv)return;const narrow=innerWidth<700,mx=narrow?640:900;
+ if(PREP.crop){const t=turnCanvas(src,s),sc=Math.min(1,mx/Math.max(t.width,t.height));cv.width=Math.round(t.width*sc);cv.height=Math.round(t.height*sc);const g=cv.getContext('2d');g.drawImage(t,0,0,cv.width,cv.height);
+  const k=PREP.ck,x=k.x*cv.width,y=k.y*cv.height,w=k.w*cv.width,h=k.h*cv.height;g.fillStyle='rgba(0,0,0,.5)';g.beginPath();g.rect(0,0,cv.width,cv.height);g.rect(x,y,w,h);g.fill('evenodd');g.strokeStyle='#fff';g.lineWidth=2;g.strokeRect(x,y,w,h);
+  g.fillStyle='#fff';for(const[cx,cy]of[[x,y],[x+w,y],[x,y+h],[x+w,y+h]]){g.beginPath();g.arc(cx,cy,8,0,7);g.fill()}$('#pp-hint').textContent='Drag the corners, then tap “Done cropping”';return}
+ const o=prepRender(src,s,mx);cv.width=o.width;cv.height=o.height;cv.getContext('2d').drawImage(o,0,0);$('#pp-hint').textContent=''}
+async function placePrep(src,s,mode,o){busy('Placing your photo…');await sleep(20);try{const out=prepRender(src,s,2048),k='l:'+newId();await Store.putBlob(k,await toBlob(out,'image/png'));
+  let k0=o.src0;if(!k0){k0='l:'+newId();await Store.putBlob(k0,await toBlob(src,'image/png'))}
+  const ow=out.width,oh=out.height,fit=Math.min(1,(W*.8/Z)/ow,(H*.75/Z)/oh),cw=centerW(),w=r1(ow*fit),h=r1(oh*fit);
+  if(o.editing&&o.it){const it=o.it;structural(()=>{const F=fr(),x=F.items.find(i=>i.id===it.id);if(!x)return;const asp=oh/ow;if(Math.abs(asp-x.h/x.w)>.01){if(x.q){const b=bbox(x);delete x.q;x.x=b.x1;x.y=b.y1;x.w=b.x2-b.x1}x.h=r1(x.w*asp)}x.src=k;x.src0=k0;x.prep=s});TRC.an=null;busy();toast('Photo updated');return}
+  if(mode==='pic'){let L=curL();if(!L||isGroup(L)||L.trace){addLayer('vec');L=curL()}structural(()=>{fr().items.push({id:newId(),t:'img',L:L.id,src:k,x:r1(cw.x-w/2),y:r1(cw.y-h/2),w,h})});busy();toast('Picture placed — use Move to resize it',1600);return}
+  const keep=cl;structural(()=>{let L=traceL();if(!L){L={id:newId(),name:'Tracing photo',vis:true,op:.55,trace:true};D.layers.unshift(L)}L.vis=true;const F=fr();const old=F.items.find(i=>i.L===L.id&&i.t==='img');
+   const it={id:newId(),t:'img',L:L.id,src:k,src0:k0,prep:s,x:r1(cw.x-w/2),y:r1(cw.y-h/2),w,h};if(old)F.items.splice(F.items.indexOf(old),1,it);else F.items.unshift(it);cl=keep});
+  TRC.an=null;busy();tchipUpdate();toast('Tracing photo ready — draw on top. It never shows up in exports. Hold P to peek.',3200)}
+ catch(e){busy();toast('Couldn’t place that picture')}}
+
+/* ---------- where the trace photo sits ---------- */
+function tMap(it,u,v){if(it.q){const q=it.q,tx=q[0]+(q[2]-q[0])*u,ty=q[1]+(q[3]-q[1])*u,bx=q[4]+(q[6]-q[4])*u,by=q[5]+(q[7]-q[5])*u;return{x:tx+(bx-tx)*v,y:ty+(by-ty)*v}}return{x:it.x+it.w*u,y:it.y+it.h*v}}
+function tInv(it,x,y){if(!it.q)return{u:(x-it.x)/it.w,v:(y-it.y)/it.h};let u=.5,v=.5;for(let k=0;k<10;k++){const p=tMap(it,u,v),e=1e-3,pu=tMap(it,u+e,v),pv=tMap(it,u,v+e),a=(pu.x-p.x)/e,b=(pv.x-p.x)/e,c=(pu.y-p.y)/e,d=(pv.y-p.y)/e,det=a*d-b*c||1e-9,dx=x-p.x,dy=y-p.y;u+=(d*dx-b*dy)/det;v+=(-c*dx+a*dy)/det}return{u,v}}
+function drawOnTrace(g,it,c){const a=tMap(it,0,0),b=tMap(it,1,0),d=tMap(it,0,1);g.save();g.transform((b.x-a.x)/c.width,(b.y-a.y)/c.width,(d.x-a.x)/c.height,(d.y-a.y)/c.height,a.x,a.y);g.drawImage(c,0,0);g.restore()}
+async function traceAnalysis(){const it=traceIt();if(!it)return null;const p=it.prep||defPrep(),key=(it.src0||it.src)+'|'+JSON.stringify({...p,tone:'color'});if(TRC.an&&TRC.an.key===key)return TRC.an;
+ const b=await Store.getBlob(it.src0||it.src);if(!b)return null;const orig=await blobToCanvas(b),c=prepRender(orig,it.src0?{...p,tone:'color'}:defPrep(),1024),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+ TRC.an={key,w:c.width,h:c.height,d,c,E:null};return TRC.an}
+function grayOf(A){const n=A.w*A.h,L=new Float32Array(n),d=A.d;for(let i=0;i<n;i++){const k=i*4,a=d[k+3]/255;L[i]=((d[k]*.3+d[k+1]*.59+d[k+2]*.11)/255)*a+(1-a)}return L}
+
+/* ---------- auto lines: photo → editable strokes ---------- */
+function thin(b,w,h){const N=w*h;let ch=true;const P=(i,dx,dy)=>b[i+dy*w+dx];const del=[];
+ while(ch){ch=false;for(let step=0;step<2;step++){del.length=0;for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!b[i])continue;
+    const p2=P(i,0,-1),p3=P(i,1,-1),p4=P(i,1,0),p5=P(i,1,1),p6=P(i,0,1),p7=P(i,-1,1),p8=P(i,-1,0),p9=P(i,-1,-1),B=p2+p3+p4+p5+p6+p7+p8+p9;if(B<2||B>6)continue;
+    const seq=[p2,p3,p4,p5,p6,p7,p8,p9,p2];let A=0;for(let k=0;k<8;k++)if(!seq[k]&&seq[k+1])A++;if(A!==1)continue;
+    if(step===0?(p2*p4*p6||p4*p6*p8):(p2*p4*p8||p2*p6*p8))continue;del.push(i)}if(del.length){ch=true;for(const i of del)b[i]=0}}}return b}
+function traceSkel(b,w,h,minLen){const vis=new Uint8Array(w*h),out=[],D8=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]];
+ const nb=(i,un)=>{const x=i%w,y=(i/w)|0,r=[];for(const[dx,dy]of D8){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=w||Y>=h)continue;const j=Y*w+X;if(b[j]&&(!un||!vis[j]))r.push(j)}return r};
+ const walk=s=>{const pts=[];const back=nb(s,false).find(j=>vis[j]);if(back!=null)pts.push(back);pts.push(s);vis[s]=1;let c=s;for(;;){const n=nb(c,true);if(!n.length)break;c=n[0];vis[c]=1;pts.push(c)}return pts};
+ let more=true;while(more){more=false;for(let i=0;i<w*h;i++)if(b[i]&&!vis[i]&&nb(i,true).length<=1){const p=walk(i);more=true;if(p.length>=minLen)out.push(p)}}
+ for(let i=0;i<w*h;i++)if(b[i]&&!vis[i]){const p=walk(i);if(p.length>=minLen)out.push(p)}return out}
+function rdp(p,eps){if(p.length<6)return p;const n=p.length/2,keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];
+ while(st.length){const[a,b]=st.pop();let md=0,mi=-1;const ax=p[2*a],ay=p[2*a+1],bx=p[2*b],by=p[2*b+1],L=Math.hypot(bx-ax,by-ay)||1e-9;for(let i=a+1;i<b;i++){const d=Math.abs((bx-ax)*(ay-p[2*i+1])-(ax-p[2*i])*(by-ay))/L;if(d>md){md=d;mi=i}}if(md>eps){keep[mi]=1;st.push([a,mi],[mi,b])}}
+ const o=[];for(let i=0;i<n;i++)if(keep[i])o.push(p[2*i],p[2*i+1]);return o}
+function chaikin(p,k){for(let r=0;r<k;r++){if(p.length<6)return p;const o=[p[0],p[1]];for(let i=0;i<p.length-2;i+=2){const x0=p[i],y0=p[i+1],x1=p[i+2],y1=p[i+3];o.push(x0*.75+x1*.25,y0*.75+y1*.25,x0*.25+x1*.75,y0*.25+y1*.75)}o.push(p[p.length-2],p[p.length-1]);p=o}return p}
+async function autoLines(o){const A=await traceAnalysis(),it=traceIt();if(!A||!it)return[];const{w,h}=A,L=grayOf(A),det=o.detail/10,sg=1.6-det*1.1,b1=gaussBlur(L,w,h,sg),b2=gaussBlur(L,w,h,sg*1.7),thr=.06-det*.05,b=new Uint8Array(w*h);
+ for(let i=0;i<w*h;i++)if(b2[i]-b1[i]>thr)b[i]=1;thin(b,w,h);
+ const paths=traceSkel(b,w,h,Math.max(3,o.minLen)),its=[];
+ for(const pp of paths){let q=[];for(const i of pp)q.push(i%w+.5,((i/w)|0)+.5);q=chaikin(rdp(q,.9),o.smooth);const p=[];for(let i=0;i<q.length;i+=2){const m=tMap(it,q[i]/w,q[i+1]/h);p.push(r1(m.x),r1(m.y))}
+  if(p.length>=4)its.push(brushItem({id:newId(),t:'stroke',b:o.mine?S.brush:'pen',L:'',c:S.color,w:o.thick,o:1,p}))}return its}
+
+/* ---------- auto colors: photo → flat color regions ---------- */
+async function autoColors(o){const A=await traceAnalysis();if(!A)return null;const{w,h,d}=A,n=w*h,K=o.k,smp=[];const st=Math.max(1,Math.floor(n/30000));
+ for(let i=0;i<n;i+=st)if(d[i*4+3]>128)smp.push(i);if(!smp.length)return null;smp.sort((a,b)=>(d[a*4]+d[a*4+1]+d[a*4+2])-(d[b*4]+d[b*4+1]+d[b*4+2]));
+ let C=[];for(let k=0;k<K;k++){const i=smp[Math.floor((k+.5)/K*smp.length)]*4;C.push([d[i],d[i+1],d[i+2]])}
+ const near=(r,g,b)=>{let bi=0,bd=1e12;for(let k=0;k<C.length;k++){const c=C[k],dd=(r-c[0])**2*.9+(g-c[1])**2*1.2+(b-c[2])**2*.7;if(dd<bd){bd=dd;bi=k}}return bi};
+ for(let it=0;it<10;it++){const S_=C.map(()=>[0,0,0,0]);for(const i of smp){const k=near(d[i*4],d[i*4+1],d[i*4+2]),s=S_[k];s[0]+=d[i*4];s[1]+=d[i*4+1];s[2]+=d[i*4+2];s[3]++}C=C.map((c,k)=>S_[k][3]?[S_[k][0]/S_[k][3],S_[k][1]/S_[k][3],S_[k][2]/S_[k][3]]:c)}
+ let lab=new Int8Array(n);for(let i=0;i<n;i++)lab[i]=d[i*4+3]>128?near(d[i*4],d[i*4+1],d[i*4+2]):-1;
+ for(let pass=0;pass<o.smooth;pass++){const nl=new Int8Array(lab),cnt=new Int32Array(K);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(lab[i]<0)continue;cnt.fill(0);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const l=lab[i+dy*w+dx];if(l>=0)cnt[l]++}let bk=lab[i],bc=cnt[bk];for(let k=0;k<K;k++)if(cnt[k]>bc){bc=cnt[k];bk=k}nl[i]=bk}lab=nl}
+ const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),im=g.createImageData(w,h);for(let i=0;i<n;i++){const l=lab[i];if(l<0)continue;const k=i*4,cc=C[l];im.data[k]=cc[0];im.data[k+1]=cc[1];im.data[k+2]=cc[2];im.data[k+3]=255}g.putImageData(im,0,0);return c}
+
+/* ---------- magnetic pen ---------- */
+async function magPrep(){const A=await traceAnalysis();if(!A||A.E)return;const{w,h}=A,L=gaussBlur(grayOf(A),w,h,1.2),E=new Float32Array(w*h);let mx=0;
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,gx=L[i+1-w]+2*L[i+1]+L[i+1+w]-L[i-1-w]-2*L[i-1]-L[i-1+w],gy=L[i-1+w]+2*L[i+w]+L[i+1+w]-L[i-1-w]-2*L[i-w]-L[i+1-w],m=Math.hypot(gx,gy);E[i]=m;if(m>mx)mx=m}
+ const hs=[...E].filter((v,i)=>i%5===0&&v>1e-4).sort((a,b)=>a-b),p95=Math.max(hs[Math.floor(hs.length*.97)]||0,mx*.35)||1;for(let i=0;i<E.length;i++)E[i]=Math.min(1,E[i]/p95);A.E=E}
+function magSnap(w){const it=traceIt(),A=TRC.an;if(!it||!A||!A.E||(traceL()&&!traceL().vis))return w;const uv=tInv(it,w.x,w.y);if(uv.u<-.02||uv.u>1.02||uv.v<-.02||uv.v>1.02)return w;
+ const a=tMap(it,0,0),b=tMap(it,1,0),wpp=Math.hypot(b.x-a.x,b.y-a.y)/A.w,strong=TRC.magK==='strong',R=Math.min(36,Math.max(2,(strong?20:11)/Z/wpp)),px=uv.u*A.w,py=uv.v*A.h,stp=R>14?2:1;
+ let best=0,bx=px,by=py;for(let dy=-R;dy<=R;dy+=stp)for(let dx=-R;dx<=R;dx+=stp){const d=Math.hypot(dx,dy);if(d>R)continue;const X=Math.round(px+dx),Y=Math.round(py+dy);if(X<0||Y<0||X>=A.w||Y>=A.h)continue;const s=A.E[Y*A.w+X]*(1-.55*d/R);if(s>best){best=s;bx=X+.5;by=Y+.5}}
+ if(best<.22)return w;const t=tMap(it,bx/A.w,by/A.h),k=strong?.9:.6;return{x:w.x+(t.x-w.x)*k,y:w.y+(t.y-w.y)*k}}
+async function setMagnet(v){TRC.mag=v;if(v){if(!traceIt()){TRC.mag=false;return toast('Add a tracing photo first')}busy('Finding the photo’s edges…');await magPrep();busy();toast('Magnetic pen on — your lines snap to the photo’s edges',1800)}tchipUpdate()}
+
+/* ---------- previews on the canvas ---------- */
+const _dg7=drawGuides2;drawGuides2=function(c){_dg7(c);const P_=TRC.prev,it=traceIt();if(!P_||!it)return;c.save();worldT(c);
+ if(P_.kind==='lines'){for(const s of P_.items)drawItem(c,s)}else if(P_.canvas){c.globalAlpha=.9;drawOnTrace(c,it,P_.canvas)}c.restore();c.setTransform(DPR,0,0,DPR,0,0)};
+
+/* ---------- the Trace panel ---------- */
+function tracePanel(){const it=traceIt(),L=traceL();popKind=null;
+ if(!it){openPop('trace','Trace a photo',`<div class="list">${item('tr-paste','import','Paste a picture','Copy any picture online (right-click → Copy image), then tap here or press Ctrl+V')}${item('tr-pick','image','Choose a photo','From your files or photo library')}</div>
+  <div class="sec">Or paste a link</div><div class="row" style="gap:6px"><input class="txtin" id="tr-url" placeholder="https://… picture or page link" style="flex:1"><button class="pill pri" id="tr-go">Go</button></div>
+  <p style="color:var(--mute);font-size:12px;margin:10px 2px 0;line-height:1.45">You can also <b>drag a picture</b> straight from your browser onto the canvas, or share one to Drafting Space on Android. Every picture opens in <b>Photo prep</b> first — remove the background, crop, or change the look.</p>
+  <div class="list" style="margin-top:6px">${item('tr-set','wrench','Photo prep settings',S.prepAuto?'Automatic — prep screen is skipped':'Prep screen shows every time')}</div>`,()=>{
+  $('#tr-paste').onclick=clipboardPhoto;$('#tr-pick').onclick=()=>{closePop();pickFiles('#f-img',f=>photoFromBlob(f[0],'trace'))};
+  $('#tr-go').onclick=()=>{const u=$('#tr-url').value.trim();if(!u)return;closePop();photoFromURL(u,'trace')};$('#tr-url').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#tr-go').click()});$('#tr-set').onclick=prepSettings});return}
+ openPop('trace','Trace',`<div class="row" style="margin-top:2px"><span style="width:70px;color:var(--mute);font-size:12px;font-weight:700">PHOTO</span><input type="range" id="tr-op" min="5" max="100" value="${Math.round(L.op*100)}"><span id="tr-opv" style="width:40px;text-align:right;font-size:12px;font-weight:700">${Math.round(L.op*100)}%</span></div>
+ ${tog('tr-vis','Show the photo',L.vis,'Hold P (or the eye on the canvas) to peek without it')}
+ <div class="list">${item('tr-edit','edit','Edit photo','Background, crop, rotate, look')}${item('tr-adj','move','Move, resize or warp it','Fit it to your drawing')}${item('tr-rep','image','Use a different photo')}</div>
+ <div class="sec">Trace it for me</div><div class="list">${item('tr-lines','pen','Auto lines','Turns the photo into lines you can edit')}${item('tr-cols','palette','Auto colors','Flat color areas, like a coloring page filled in')}</div>
+ <div class="sec">Pen</div>${tog('tr-mag','Magnetic pen',TRC.mag,'Your strokes snap to the photo’s edges')}<div id="tr-magk" class="${TRC.mag?'':'hide'}">${seg('tr-magks',[['gentle','Gentle'],['strong','Strong']],TRC.magK)}</div>
+ <div class="list" style="margin-top:6px">${item('tr-set','wrench','Photo prep settings',S.prepAuto?'Automatic — prep screen is skipped':'Prep screen shows every time')}${item('tr-del','trash','Remove the photo','Your drawing stays')}</div>`,()=>{
+  $('#tr-op').oninput=e=>{L.op=e.target.value/100;$('#tr-opv').textContent=e.target.value+'%';lastKey='';req(true);tchipUpdate()};$('#tr-op').onchange=()=>markDirty();
+  bindTog('tr-vis',v=>{L.vis=v;markDirty();lastKey='';req(true);tchipUpdate()});
+  $('#tr-edit').onclick=editTracePhoto;$('#tr-adj').onclick=()=>{closePop();liftLayers([L.id])};$('#tr-rep').onclick=traceNew;
+  $('#tr-lines').onclick=linesPanel;$('#tr-cols').onclick=colorsPanel;
+  bindTog('tr-mag',v=>{$('#tr-magk').classList.toggle('hide',!v);setMagnet(v)});bindSeg($('#tr-magks'),v=>{TRC.magK=v});
+  $('#tr-set').onclick=prepSettings;$('#tr-del').onclick=()=>{structural(()=>{const F=fr();F.items=F.items.filter(i=>i.L!==L.id);if(!D.frames.some(G=>G.items.some(i=>i.L===L.id)))D.layers.splice(D.layers.indexOf(L),1)});TRC.mag=false;TRC.an=null;closePop();tchipUpdate();toast('Photo removed — Undo brings it back')}})}
+function traceNew(){const L=traceL();popKind=null;openPop('trace','Use a different photo',`<div class="list">${item('tr-paste','import','Paste a picture','Copied from the web or anywhere')}${item('tr-pick','image','Choose a photo')}</div><div class="sec">Or paste a link</div><div class="row" style="gap:6px"><input class="txtin" id="tr-url" placeholder="https://…" style="flex:1"><button class="pill pri" id="tr-go">Go</button></div>`,()=>{
+ $('#tr-paste').onclick=clipboardPhoto;$('#tr-pick').onclick=()=>{closePop();pickFiles('#f-img',f=>photoFromBlob(f[0],'trace'))};$('#tr-go').onclick=()=>{const u=$('#tr-url').value.trim();if(!u)return;closePop();photoFromURL(u,'trace')};$('#tr-url').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#tr-go').click()})})}
+async function clipboardPhoto(){closePop();try{if(!navigator.clipboard||!navigator.clipboard.read)throw 0;const items=await navigator.clipboard.read();for(const ci of items){const t=ci.types.find(x=>x.startsWith('image/'));if(t)return photoFromBlob(await ci.getType(t),'trace');if(ci.types.includes('text/plain')){const tx=await (await ci.getType('text/plain')).text();if(looksURL(tx))return photoFromURL(tx,'trace')}}toast('No picture copied yet — right-click a picture → Copy image, then try again',2600)}
+ catch(_){toast('Press Ctrl+V (or long-press → Paste) to paste your picture',2400)}}
+async function editTracePhoto(){const it=traceIt();if(!it)return;closePop();busy('Opening…');try{const b=await Store.getBlob(it.src0||it.src);const c=await blobToCanvas(b);busy();openPrep(c,{editing:true,it,src0:it.src0||it.src,prep:it.src0?it.prep||defPrep():defPrep()})}catch(_){busy();toast('Couldn’t open the photo')}}
+function prepSettings(){const d=S.prepDef||{};popKind=null;openPop('prepset','Photo prep settings',`${tog('ps-auto','Skip the prep screen',!!S.prepAuto,'New pictures use your saved choices right away')}
+ <div class="sec">New pictures become</div>${seg('ps-mode',[['trace','Tracing photo'],['pic','Picture']],d.mode||'trace')}
+ ${tog('ps-bg','Remove background automatically',!!d.bg)}<div class="sec">Look</div>${seg('ps-tone',[['color','Color'],['gray','Gray'],['blue','Blue lines'],['sketch','Sketch']],d.tone||'color')}`,()=>{
+ const sv=()=>{S.prepDef={...{tol:28,br:0,ct:0},...S.prepDef};saveSettings()};
+ bindTog('ps-auto',v=>{S.prepAuto=v;sv()});bindSeg($('#ps-mode'),v=>{S.prepDef={...S.prepDef,mode:v};sv()});bindTog('ps-bg',v=>{S.prepDef={...S.prepDef,bg:v};sv()});bindSeg($('#ps-tone'),v=>{S.prepDef={...S.prepDef,tone:v};sv()})})}
+function slRow(id,l,min,max,v,unit=''){return`<div class="row" style="margin-top:8px"><span style="width:88px;color:var(--mute);font-size:12px;font-weight:700">${l}</span><input type="range" id="${id}" min="${min}" max="${max}" value="${v}"><span id="${id}v" style="width:40px;text-align:right;font-size:12px;font-weight:700">${v}${unit}</span></div>`}
+function linesPanel(){const o=TRC.lo||(TRC.lo={detail:5,minLen:12,thick:Math.max(1,Math.round(bs().s)),smooth:1,mine:false});popKind=null;
+ openPop('tlines','Auto lines',`${slRow('tl-d','DETAIL',1,10,o.detail)}${slRow('tl-m','SKIP SPECKS',3,60,o.minLen)}${slRow('tl-t','THICKNESS',1,40,o.thick)}${slRow('tl-s','SMOOTH',0,3,o.smooth)}
+ ${tog('tl-mine','Use my current brush',o.mine,'Otherwise a clean ink pen')}<p id="tl-n" style="color:var(--mute);font-size:12px;margin:8px 2px 0">Working…</p>
+ <div class="row" style="gap:8px;margin-top:10px"><button class="pill" id="tl-back" style="flex:1">Back</button><button class="pill pri" id="tl-ok" style="flex:2">Make lines</button></div>`,()=>{
+  let t=0,busyL=false;const run=()=>{clearTimeout(t);t=setTimeout(async()=>{if(busyL)return run();busyL=true;$('#tl-n')&&($('#tl-n').textContent='Working…');const its=await autoLines(o);busyL=false;for(const s of its)s.w=o.thick;TRC.prev={kind:'lines',items:its};req();const n=$('#tl-n');if(n)n.textContent=its.length+' lines · your color, editable like normal strokes'},120)};
+  for(const[id,k]of[['tl-d','detail'],['tl-m','minLen'],['tl-t','thick'],['tl-s','smooth']])$('#'+id).oninput=e=>{o[k]=+e.target.value;$('#'+id+'v').textContent=e.target.value;if(k==='thick'&&TRC.prev){for(const s of TRC.prev.items)s.w=o.thick;req()}else run()};
+  bindTog('tl-mine',v=>{o.mine=v;run()});$('#tl-back').onclick=()=>{TRC.prev=null;req();tracePanel()};
+  $('#tl-ok').onclick=()=>{const its=(TRC.prev&&TRC.prev.items)||[];if(!its.length)return;TRC.prev=null;addLayer('vec');const L=curL();structural(()=>{L.name='Traced lines';for(const s of its){s.L=L.id;fr().items.push(tidy(s))}});closePop();toast(its.length+' lines on “Traced lines” — erase or tweak any of them',2000)};
+  popClose=()=>{TRC.prev=null;req()};run()})}
+function colorsPanel(){const o=TRC.co||(TRC.co={k:6,smooth:2});popKind=null;
+ openPop('tcols','Auto colors',`${slRow('tc-k','COLORS',2,16,o.k)}${slRow('tc-s','SMOOTH',0,5,o.smooth)}<p style="color:var(--mute);font-size:12px;margin:8px 2px 0">Goes on its own layer just above the photo, under your lines.</p>
+ <div class="row" style="gap:8px;margin-top:10px"><button class="pill" id="tc-back" style="flex:1">Back</button><button class="pill pri" id="tc-ok" style="flex:2">Make colors</button></div>`,()=>{
+  let t=0;const run=()=>{clearTimeout(t);t=setTimeout(async()=>{const c=await autoColors(o);TRC.prev=c?{kind:'colors',canvas:c}:null;req()},120)};
+  for(const[id,k]of[['tc-k','k'],['tc-s','smooth']])$('#'+id).oninput=e=>{o[k]=+e.target.value;$('#'+id+'v').textContent=e.target.value;run()};
+  $('#tc-back').onclick=()=>{TRC.prev=null;req();tracePanel()};
+  $('#tc-ok').onclick=async()=>{const c=TRC.prev&&TRC.prev.canvas,it=traceIt(),TL=traceL();if(!c||!it)return;TRC.prev=null;const k='l:'+newId();await Store.putBlob(k,await toBlob(c,'image/png'));const keep=cl;
+   structural(()=>{const L={id:newId(),name:'Traced colors',vis:true,op:1};D.layers.splice(D.layers.indexOf(TL)+1,0,L);const n={id:newId(),t:'img',L:L.id,src:k,x:it.x,y:it.y,w:it.w,h:it.h};if(it.q)n.q=[...it.q];fr().items.push(n);cl=keep});closePop();toast('Colors added on “Traced colors” — Layers ⋯ → To paint lets you brush over them',2400)};
+  popClose=()=>{TRC.prev=null;req()};run()})}
+
+/* ---------- the little trace chip on the canvas ---------- */
+function tchipUpdate(){let el=$('#tchip');const it=D&&traceIt(),L=traceL&&D&&traceL(),on=!!(it&&!$('#editor').classList.contains('hide'));if(!on){if(el)el.classList.add('hide');return}
+ if(!el){el=document.createElement('div');el.id='tchip';el.className='bar';el.innerHTML=`<button class="ib" id="tc-eye" title="Hold to peek without the photo · tap to hide/show" aria-label="Peek">${svg('eye')}</button><input type="range" id="tc-op" min="5" max="100" title="Photo strength"><button class="ib" id="tc-mag" title="Magnetic pen" aria-label="Magnetic pen">${svg('wand')}</button><button class="ib" id="tc-more" title="Trace options" aria-label="Trace options">${svg('ref')}</button>`;
+  document.body.appendChild(el);let t0=0,held=false,hold=0;const eye=$('#tc-eye');
+  eye.addEventListener('pointerdown',()=>{t0=Date.now();held=false;hold=setTimeout(()=>{held=true;peek(true)},220)});const up=()=>{clearTimeout(hold);if(held){peek(false);return}if(Date.now()-t0<400){const L=traceL();if(L){L.vis=!L.vis;markDirty();lastKey='';req(true);tchipUpdate()}}};
+  eye.addEventListener('pointerup',up);eye.addEventListener('pointercancel',()=>{clearTimeout(hold);if(held)peek(false)});
+  $('#tc-op').oninput=e=>{const L=traceL();if(L){L.op=e.target.value/100;lastKey='';req(true)}};$('#tc-op').onchange=()=>markDirty();$('#tc-op').addEventListener('keydown',e=>e.stopPropagation());
+  $('#tc-mag').onclick=()=>setMagnet(!TRC.mag);$('#tc-more').onclick=tracePanel}
+ el.classList.remove('hide');$('#tc-op').value=Math.round(L.op*100);$('#tc-eye').innerHTML=svg(L.vis?'eye':'eyeoff');$('#tc-mag').setAttribute('aria-pressed',TRC.mag)}
+function peek(on){const L=traceL();if(!L)return;if(on){if(!L.vis)return;TRC.peek=true;L.vis=false}else{if(!TRC.peek)return;TRC.peek=false;L.vis=true}lastKey='';req(true)}
+addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target;if(t&&(t.tagName==='INPUT'&&t.type!=='range'||t.tagName==='TEXTAREA'||t.isContentEditable))return;if(e.key.toLowerCase()==='p'&&D&&traceIt()&&!edit){peek(true)}});
+addEventListener('keyup',e=>{if(e.key.toLowerCase()==='p')peek(false)});
+
+/* ---------- photos come in: paste, drop, link, share ---------- */
+const editorOpen=()=>!!D&&!$('#editor').classList.contains('hide')&&$('#scan').classList.contains('hide');
+const isPlainImg=f=>/^image\/(png|jpe?g|gif|webp|bmp|avif)/.test(f.type||'')||/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(f.name||'');
+addEventListener('paste',e=>{const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;if(!editorOpen()||!e.clipboardData)return;
+ const fs=[...e.clipboardData.files].filter(isPlainImg),txt=e.clipboardData.getData('text')||'';
+ if(!fs.length&&looksURL(txt)&&!txt.startsWith('drafting-space-clip:')){e.preventDefault();e.stopImmediatePropagation();photoFromURL(txt)}},true);
+const dropURL=dt=>{const u=dt.getData('text/uri-list')||'';const first=u.split(/\r?\n/).find(l=>l&&!l.startsWith('#'));if(first)return first;const h=dt.getData('text/html')||'';const m=h.match(/<img[^>]+src=["']([^"']+)/i);if(m)return m[1];const t=dt.getData('text/plain');return looksURL(t)?t:null};
+addEventListener('dragover',e=>{if(!editorOpen()||!e.dataTransfer)return;const ty=[...e.dataTransfer.types];if(ty.includes('text/uri-list')||ty.includes('text/html')||ty.includes('Files'))e.preventDefault()},true);
+addEventListener('drop',e=>{if(!editorOpen()||!e.dataTransfer)return;const fs=[...e.dataTransfer.files];
+ if(!fs.length){const u=dropURL(e.dataTransfer);if(u){e.preventDefault();e.stopImmediatePropagation();photoFromURL(u)}}},true);
+const _dsr=window.DS_receive;window.DS_receive=async list=>{await BOOT;if(editorOpen()&&list.length===1&&/^image\/(png|jpe?g|gif|webp|bmp)/.test(list[0].type||'')){const bin=atob(list[0].b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);closePop();photoFromBlob(new Blob([u],{type:list[0].type}));return}return _dsr(list)};
+window.DS_receiveText=async t=>{await BOOT;const m=String(t||'').match(/https?:\/\/\S+/);if(!m)return toast('That share had no link in it');if(!editorOpen())return toast('Open a drawing, then share the picture again');closePop();photoFromURL(m[0])};
+
+/* ---------- the photo never leaves the app ---------- */
+const _if7=importFiles;importFiles=async function(files,intoNew){const fs=[...(files||[])].filter(Boolean);if(!intoNew&&editorOpen()&&fs.length===1&&isPlainImg(fs[0]))return photoFromBlob(fs[0]);return _if7(files,intoNew)};
+const _rft=renderFrameTo;renderFrameTo=function(...a){const Ls=D?D.layers.filter(l=>l.trace&&l.vis):[];for(const l of Ls)l.vis=false;try{return _rft.apply(this,a)}finally{for(const l of Ls)l.vis=true}};
+const _cb7=contentBounds;contentBounds=function(frames){const ids=new Set(D?D.layers.filter(l=>l.trace).map(l=>l.id):[]);if(!ids.size)return _cb7(frames);return _cb7(frames.map(F=>({...F,items:F.items.filter(i=>!ids.has(i.L))})))};
+const _fa7=fillAt;fillAt=async function(...a){const Ls=D?D.layers.filter(l=>l.trace&&l.vis):[];if(!Ls.length)return _fa7.apply(this,a);for(const l of Ls)l.vis=false;lastKey='';renderBase();try{return await _fa7.apply(this,a)}finally{for(const l of Ls)l.vis=true;lastKey='';req(true)}};
+const _rp7=refreshPanels;refreshPanels=function(st){_rp7(st);tchipUpdate()};
+function installTrace(){const _rl=renderLayers;renderLayers=function(){_rl();const box=$('#lays');if(!box)return;box.querySelectorAll('.lay').forEach(row=>{const L=layer(row.dataset.id);if(!L||!L.trace)return;row.classList.add('trc');
+  const sp=row.querySelector('.ln span');if(sp)sp.textContent='Tracing photo · never exported · '+Math.round(L.op*100)+'%';const ln=row.querySelector('.ln');if(ln)ln.onclick=tracePanel;const c0=row.querySelector('canvas');if(c0)c0.onclick=tracePanel;
+  const op=row.querySelector('[data-a=opt]');if(op)op.onclick=tracePanel})};
+ $('#b-trace').onclick=tracePanel;
+ const ins=$('#b-add'),oc=ins.onclick;ins.onclick=()=>{oc();const l=$('#pop-b .list');if(l&&!$('#i-trace')){l.insertAdjacentHTML('afterbegin',item('i-trace','ref','Trace a photo','Paste, drop or link any picture — prep it, then trace over it'));paintIcons&&paintIcons(l);$('#i-trace').onclick=()=>{closePop();tracePanel()}}};
+ tchipUpdate()}
+</script>
+<script>
 'use strict';
 /* ---------- boot ---------- */
 (async()=>{
@@ -3332,7 +3601,7 @@ window.DS_receive=async list=>{await BOOT;try{const files=list.map(o=>{const bin
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&P)flushSave()});
  window.addEventListener('pagehide',()=>{if(P)flushSave()});
  Sync.init();initInstall();
- DBG.hook();initColorDrop();installMsel();if(S.ellG)Object.assign(ELG,S.ellG,{on:!!S.ellG.on});patBtn();palNorm();refInit();$('#g-update').onclick=()=>UPD.latest>UPD.cur?openUpdate():checkUpdate(true);if(ANDROID)setTimeout(()=>checkUpdate(false),2500);if(S.ref)Object.assign(REF,S.ref,{on:false});
+ DBG.hook();initColorDrop();installMsel();installTrace();if(S.ellG)Object.assign(ELG,S.ellG,{on:!!S.ellG.on});patBtn();palNorm();refInit();$('#g-update').onclick=()=>UPD.latest>UPD.cur?openUpdate():checkUpdate(true);if(ANDROID)setTimeout(()=>checkUpdate(false),2500);if(S.ref)Object.assign(REF,S.ref,{on:false});
 })();
 </script>
 </body>

@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private Uri cameraUri;
     private String pendingShare;
+    private String pendingText;
     private boolean pageReady = false;
     private File pendingApk;
 
@@ -160,6 +161,15 @@ public class MainActivity extends Activity {
             if (Intent.ACTION_SEND.equals(a)) {
                 Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
                 if (u != null) uris.add(u);
+                else {
+                    String t = in.getStringExtra(Intent.EXTRA_TEXT);
+                    if (t != null && t.contains("http")) {
+                        in.setAction(null);
+                        pendingText = t;
+                        flushShare();
+                        return;
+                    }
+                }
             } else if (Intent.ACTION_SEND_MULTIPLE.equals(a)) {
                 ArrayList<Uri> l = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
                 if (l != null) uris.addAll(l);
@@ -203,6 +213,11 @@ public class MainActivity extends Activity {
     }
 
     private void flushShare() {
+        if (pageReady && pendingText != null && web != null) {
+            String jt = "window.DS_receiveText&&window.DS_receiveText(" + JSONObject.quote(pendingText) + ")";
+            pendingText = null;
+            web.evaluateJavascript(jt, null);
+        }
         if (!pageReady || pendingShare == null || web == null) return;
         String js = "window.DS_receive&&window.DS_receive(" + pendingShare + ")";
         pendingShare = null;
