@@ -1891,7 +1891,7 @@ function openCanvasPicker(change){popKind=null;const cur=change&&P?P.page:undefi
 /* ---------- debug log (PC only, off by default) ----------
    Records what the pen and keyboard actually send, errors, slow moments and stroke stats,
    so a problem can be sent as a text file. Nothing about the drawing itself is recorded. */
-const BUILD_ID='20261129-0149';
+const BUILD_ID='20261129-0151';
 const DBG={on:false,pen:false,log:[],max:3000,t0:performance.now(),down:new Map(),obs:null,raf:0,lastF:0,live:null,
  isPC(){return !ANDROID&&!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))},
  add(kind,msg){const t=((performance.now()-this.t0)/1000).toFixed(3);this.log.push(t+'s '+kind.padEnd(6)+' '+msg);if(this.log.length>this.max)this.log.splice(0,this.log.length-this.max);this.persist()},
@@ -2518,7 +2518,7 @@ function brushPreview(cv,b){const c=cv.getContext('2d'),w=cv.width,h=cv.height;c
 function brushCard(k){return`<button class="bcard${BR[k].custom?' mine':''}" data-b="${k}" aria-pressed="${k===S.brush}" title="${esc(BR[k].d)}"><canvas width="240" height="92"></canvas>${esc(BR[k].n)}${BR[k].custom?`<i class="bedit" data-edit="${k.slice(2)}" title="Edit in Brush Studio">${svg('pen')}</i>`:''}</button>`}
 function openBrushes(){const ks=Object.keys(BR),built=ks.filter(k=>!BR[k].custom),mine=ks.filter(k=>BR[k].custom),o=brushOpts(),pct=v=>Math.round(v*100);
  const sl=(id,l,v,tip)=>`<div class="row" style="margin:5px 0" title="${esc(tip)}"><span style="width:86px;color:var(--mute);font-size:12px;font-weight:700">${l}</span><input type="range" id="${id}" min="0" max="100" value="${pct(v)}" aria-label="${l}"><span id="${id}v" style="width:38px;text-align:right;font-size:12px;font-weight:700">${pct(v)}%</span></div>`;
- openPop('brush','Brush library',`${tog('b-auto','Auto shapes',S.autoShape!==false,'Hold at the end of a stroke to snap it into a straight line, circle, ellipse, rectangle or triangle')}<div class="sec">My brushes</div>
+ openPop('brush','Brush library',`<div class="sec" style="margin-top:0">My brushes</div>
  <div class="grid2">${mine.map(brushCard).join('')}<button class="bcard newb" id="b-new">${svg('plus')}<b>New brush</b><small>Brush Studio</small></button><button class="bcard newb" id="b-imp">${svg('import')}<b>Import</b><small>.abr · .brushset · picture</small></button></div>
  <div class="sec" style="margin-top:14px">Built-in</div><div class="grid2">${built.map(brushCard).join('')}</div>
  <div class="sec" style="margin-top:14px">This brush — ${esc(BR[S.brush]?BR[S.brush].n:'')}</div>
@@ -2528,13 +2528,13 @@ function openBrushes(){const ks=Object.keys(BR),built=ks.filter(k=>!BR[k].custom
   for(const[id,f]of[['b-sm','sm'],['b-t0','ta0'],['b-t1','ta1']]){const r=$('#'+id);r.oninput=()=>{set(f,r.value/100);$('#'+id+'v').textContent=r.value+'%'}}
   b.querySelectorAll('.bcard[data-b]').forEach(x=>{brushPreview(x.querySelector('canvas'),x.dataset.b);x.onclick=e=>{if(e.target.closest('[data-edit]')){openBrushStudio(e.target.closest('[data-edit]').dataset.edit);return}
    S.brush=x.dataset.b;b.querySelectorAll('.bcard[data-b]').forEach(y=>y.setAttribute('aria-pressed',y===x));setTool('brush');updateSide();saveSettings();setTimeout(closePop,140)}});
-  bindTog('b-auto',v=>{S.autoShape=v;saveSettings();toast(v?'Auto shapes on — hold at the end of a stroke to snap it':'Auto shapes off — strokes stay exactly as you draw them',1600)});  $('#b-new').onclick=()=>openBrushStudio(null);$('#b-imp').onclick=()=>pickFiles('#f-brush',fs=>importBrushFiles([...fs]))})}
+  $('#b-new').onclick=()=>openBrushStudio(null);$('#b-imp').onclick=()=>pickFiles('#f-brush',fs=>importBrushFiles([...fs]))})}
 function openEraser(){openPop('eraser','Eraser',`${seg('er-m',[['stroke','Whole strokes'],['soft','Soft (rub out)']],S.er.mode)}
  <p style="color:var(--mute);font-size:12.5px;margin:12px 2px 0">${'<b>Whole strokes</b> removes any line you touch on the current layer. <b>Soft</b> rubs out just the part you go over — use the opacity slider for a gentle erase.'}</p>`,b=>bindSeg($('#er-m'),v=>{S.er.mode=v;saveSettings()}))}
-function openShapes(){openPop('shape','Shapes',`<div class="grid2" style="grid-template-columns:repeat(4,1fr)">${[['line','Line','line'],['arrow','Arrow','arrow'],['rect','Box','rect'],['ell','Ellipse','ell'],['b:speech','Speech','bubble'],['b:thought','Thought','thought'],['b:shout','Shout','shout']].map(([k,l,ic])=>`<button class="bcard" data-s="${k}" aria-pressed="${k===S.shape}" style="align-items:center">${svg(ic)}${l}</button>`).join('')}<button class="bcard" id="sh-comic" style="align-items:center">${svg('comic')}Panels</button></div>
+function openShapes(){openPop('shape','Shapes',`${tog('sh-auto','Auto shapes while drawing',S.autoShape!==false,'Hold the pen at the end of a brush stroke to snap it into a straight line, circle, ellipse, rectangle or triangle')}<div class="sec">Draw a shape</div><div class="grid2" style="grid-template-columns:repeat(4,1fr)">${[['line','Line','line'],['arrow','Arrow','arrow'],['rect','Box','rect'],['ell','Ellipse','ell'],['b:speech','Speech','bubble'],['b:thought','Thought','thought'],['b:shout','Shout','shout']].map(([k,l,ic])=>`<button class="bcard" data-s="${k}" aria-pressed="${k===S.shape}" style="align-items:center">${svg(ic)}${l}</button>`).join('')}<button class="bcard" id="sh-comic" style="align-items:center">${svg('comic')}Panels</button></div>
  ${tog('sh-fill','Fill boxes & ellipses',S.fill)}${tog('sh-snap','Snap to grid & 15° angles',S.snap,'Hold Shift on a keyboard for perfect squares')}`,b=>{
   $('#sh-comic').onclick=openComic;b.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{S.shape=x.dataset.s;b.querySelectorAll('[data-s]').forEach(y=>y.setAttribute('aria-pressed',y===x));setTool('shape');saveSettings()});
-  bindTog('sh-fill',v=>{S.fill=v;saveSettings()});bindTog('sh-snap',v=>{S.snap=v;saveSettings()})})}
+  bindTog('sh-auto',v=>{S.autoShape=v;saveSettings();toast(v?'Auto shapes on — hold at the end of a stroke to snap it':'Auto shapes off — strokes stay exactly as you draw them',1600)});  bindTog('sh-fill',v=>{S.fill=v;saveSettings()});bindTog('sh-snap',v=>{S.snap=v;saveSettings()})})}
 
 /* ---------- guides & canvas ---------- */
 function openGuides(){openPop('guides','Guides & canvas',`${tog('g-ruler','Ruler',ruler.on,'Drag to move · round handle rotates · draw along its edge')}${tog('g-prot','Protractor',prot.on,'Drag the blue dot to measure angles')}${tog('g-ell','Ellipse ruler',ELG.on,'Draw along it for perfect circles & ellipses · drag the dots to shape it')}${tog('g-snap','Snap to grid & 15° angles',S.snap)}
