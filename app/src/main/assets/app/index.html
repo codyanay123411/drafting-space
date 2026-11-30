@@ -976,10 +976,13 @@ if(gest.k==='symc'||gest.k.startsWith('vp')||gest.k.startsWith('el')){guideMove(
    if(gest.quick){if(gest.qshape)continue;const P0=cur.p;if(S.snap){const a=snapAng(Math.atan2(w.y-P0[1],w.x-P0[0])),L=Math.hypot(w.x-P0[0],w.y-P0[1]);w={x:P0[0]+L*Math.cos(a),y:P0[1]+L*Math.sin(a)}}P0[2]=w.x;P0[3]=w.y;continue}
    if(perspSnap(gest,w,sp))continue;
    if(gest.edge!=null){cur.p=[cur.p[0],cur.p[1],w.x,w.y];if(cur.pw)cur.pw=[.7,.7];const L=Math.hypot(w.x-cur.p[0],w.y-cur.p[1])/G;gest.read={x:p.x,y:p.y,t:L.toFixed(2)+' u'};continue}
-   gest.raw=w;const sm=cur.t==='stroke'?brushSmooth():0,k=sm?Math.max(.06,1-Math.pow(sm,.55)*.94):1;gest.sm.x+=(w.x-gest.sm.x)*k;gest.sm.y+=(w.y-gest.sm.y)*k;
-   const n=cur.p.length;if(Math.hypot(gest.sm.x-cur.p[n-2],gest.sm.y-cur.p[n-1])>.6/Z){
+   gest.raw=w;
+   if(cur.t==='stroke'){ // corner-keeping smoothing: removes wobble, keeps sharp turns sharp
     let pr;if(ev.pointerType==='pen')pr=penPressure(ev);else{const dt=Math.max(1,ev.timeStamp-gest.lt),v=Math.hypot(sp.x-gest.last.x,sp.y-gest.last.y)/dt,tgt=clamp(.92-v*.2,.28,.95);gest.pr+=(tgt-gest.pr)*.22;pr=gest.pr}
-    gest.last=sp;gest.lt=ev.timeStamp;cur.p.push(gest.sm.x,gest.sm.y);if(cur.pw)cur.pw.push(pr);if(cur.tl)cur.tl.push(Math.round(tiltOf(ev)*100)/100)}}
+    gest.last=sp;gest.lt=ev.timeStamp;if(!gest.R)stabStart(gest,cur);stabPush(gest,cur,w,pr,Math.round(tiltOf(ev)*100)/100);continue}
+   const n=cur.p.length;if(Math.hypot(w.x-cur.p[n-2],w.y-cur.p[n-1])>.6/Z){
+    let pr;if(ev.pointerType==='pen')pr=penPressure(ev);else{const dt=Math.max(1,ev.timeStamp-gest.lt),v=Math.hypot(sp.x-gest.last.x,sp.y-gest.last.y)/dt,tgt=clamp(.92-v*.2,.28,.95);gest.pr+=(tgt-gest.pr)*.22;pr=gest.pr}
+    gest.last=sp;gest.lt=ev.timeStamp;cur.p.push(w.x,w.y);if(cur.pw)cur.pw.push(pr);if(cur.tl)cur.tl.push(Math.round(tiltOf(ev)*100)/100)}}
   if(cur.t==='stroke'&&gest.edge==null&&!gest.eg&&!gest.quick&&Math.hypot(p.x-gest.ha.x,p.y-gest.ha.y)>5){gest.ha=p;armHold()}
   req();return}
  if(gest.k==='shape'){let w=snapW(toW(p.x,p.y));const P0=cur.p;
@@ -1005,11 +1008,11 @@ function endP(e){pts.delete(e.pointerId);try{if(live.hasPointerCapture&&live.has
  if(g.k==='filltap'||g.k==='lfill'){fillUp(g);req();return}
  if(g.k==='grad'){gradUp(g);req();return}
  if(g.k==='tdrag'){if(!g.moved){openText(g.it,g.w0);return}const dx=g.l.x-g.w0.x,dy=g.l.y-g.w0.y;moveIt(g.it,-dx,-dy);const ex=r1(g.it.x+dx)-g.it.x,ey=r1(g.it.y+dy)-g.it.y;moveIt(g.it,ex,ey);push({k:'move',f:fr().id,ids:[g.it.id],dx:ex,dy:ey});req(true);return}
- if(g.k==='draw'&&cur){if(!g.quick&&!g.pd&&g.edge==null&&!g.eg&&g.raw&&cur.p.length>=2){const n=cur.p.length;const ex=g.raw.x,ey=g.raw.y,lx_=cur.p[n-2],ly=cur.p[n-1],dd=Math.hypot(ex-lx_,ey-ly);
+ if(g.k==='draw'&&cur){if(g.R&&!g.quick&&!g.pd&&g.edge==null&&!g.eg){stabRun(g,cur,true)}else if(!g.quick&&!g.pd&&g.edge==null&&!g.eg&&g.raw&&cur.p.length>=2){const n=cur.p.length;const ex=g.raw.x,ey=g.raw.y,lx_=cur.p[n-2],ly=cur.p[n-1],dd=Math.hypot(ex-lx_,ey-ly);
    if(dd>.6/Z){const sm=brushSmooth(),kf=sm?Math.max(.06,1-Math.pow(sm,.55)*.94):1,lp=cur.pw?cur.pw[cur.pw.length-1]:0,lt=cur.tl?cur.tl[cur.tl.length-1]:0;let x=lx_,y=ly;
     // keep the pen's momentum for a moment, then ease into the real end point
     for(let k=0;k<200;k++){const tx=ex,ty=ey;x+=(tx-x)*Math.max(kf,.18);y+=(ty-y)*Math.max(kf,.18);cur.p.push(x,y);if(cur.pw)cur.pw.push(lp*(1-.35*Math.min(1,k/12)));if(cur.tl)cur.tl.push(lt);if(Math.hypot(ex-x,ey-y)*Z<.6)break}cur.p.push(ex,ey);if(cur.pw)cur.pw.push(lp*.65);if(cur.tl)cur.tl.push(lt)}}
-  const it=tidy(cur);cur=null;commitItems([it,...symCopies(it)],layer(it.L)||curL(),true)}
+  delete cur._st;const it=tidy(cur);cur=null;commitItems([it,...symCopies(it)],layer(it.L)||curL(),true)}
  else if(g.k==='shape'&&cur){const P0=cur.p,it=tidy(cur);cur=null;if(Math.hypot(P0[2]-P0[0],P0[3]-P0[1])*Z>3){const L=layer(it.L)||curL();
   commitItems([it,...symCopies(it)].flatMap(q=>q.t==='bub'?bubbleItems(q):[q]),L)}}
  else if(g.k==='erase'){if(g.rm.length)push({k:'del',f:fr().id,e:g.rm})}
@@ -1582,7 +1585,7 @@ function drawCurLive(L){const it=liveBase(),n=it.p.length>>1,o=(cur.t==='erase'?
  const W_=wetCanvas('c'),key=[cam.x,cam.y,Z,ROT,FLIPX,W_.width,W_.height,cur.id,cur.c,SYM.on].join();const wx=W_.getContext('2d');
  if(WET.key!==key){WET.key=key;WET.n=0;wx.setTransform(1,0,0,1,0,0);wx.clearRect(0,0,W_.width,W_.height)}
  const two=it.b==='neon',K_=two?wetCanvas('k'):null,kx=two?K_.getContext('2d'):null;if(two&&WET.n===0){kx.setTransform(1,0,0,1,0,0);kx.clearRect(0,0,K_.width,K_.height)}
- const TAIL=24;if(n-WET.n>TAIL*2){worldT(wx);const i1=n-TAIL;if(two){drawChunk(wx,{...it,_pass:'glow'},Math.max(0,WET.n-1),i1,false);worldT(kx);drawChunk(kx,{...it,_pass:'core'},Math.max(0,WET.n-1),i1,false)}else drawChunk(wx,it,Math.max(0,WET.n-1),i1,false);WET.n=i1}
+ const TAIL=24,i1=Math.min(n-TAIL,cur._st!=null?cur._st-2:1e9);if(n-WET.n>TAIL*2&&i1>WET.n+2){worldT(wx);if(two){drawChunk(wx,{...it,_pass:'glow'},Math.max(0,WET.n-1),i1,false);worldT(kx);drawChunk(kx,{...it,_pass:'core'},Math.max(0,WET.n-1),i1,false)}else drawChunk(wx,it,Math.max(0,WET.n-1),i1,false);WET.n=i1}
  const T=wetCanvas('t'),tx=T.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,T.width,T.height);tx.drawImage(W_,0,0);worldT(tx);
  if(two){drawChunk(tx,{...it,_pass:'glow'},Math.max(0,WET.n-1),n-1,true);tx.setTransform(1,0,0,1,0,0);tx.drawImage(K_,0,0);worldT(tx);drawChunk(tx,{...it,_pass:'core'},Math.max(0,WET.n-1),n-1,true)}else drawChunk(tx,it,Math.max(0,WET.n-1),n-1,true);
  lx.save();lx.setTransform(1,0,0,1,0,0);lx.globalAlpha=o;lx.drawImage(T,0,0);lx.restore()}
@@ -1891,7 +1894,7 @@ function openCanvasPicker(change){popKind=null;const cur=change&&P?P.page:undefi
 /* ---------- debug log (PC only, off by default) ----------
    Records what the pen and keyboard actually send, errors, slow moments and stroke stats,
    so a problem can be sent as a text file. Nothing about the drawing itself is recorded. */
-const BUILD_ID='20261129-0151';
+const BUILD_ID='20261130-0435';
 const DBG={on:false,pen:false,log:[],max:3000,t0:performance.now(),down:new Map(),obs:null,raf:0,lastF:0,live:null,
  isPC(){return !ANDROID&&!/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)&&!(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))},
  add(kind,msg){const t=((performance.now()-this.t0)/1000).toFixed(3);this.log.push(t+'s '+kind.padEnd(6)+' '+msg);if(this.log.length>this.max)this.log.splice(0,this.log.length-this.max);this.persist()},
@@ -1986,6 +1989,31 @@ function openTextOpts(){openPop('text','Text',`<div class="grid2" style="grid-te
 function brushOpts(b){b=b||S.brush;if(b.startsWith('c:')){const d=S.cbr&&S.cbr[b.slice(2)];return d?{sm:d.sm??.35,ta0:d.ta0||0,ta1:d.ta1||0}:{sm:.35,ta0:0,ta1:0}}
  const o=S.bset[b]||{};return{sm:o.sm??(S.smooth??.35),ta0:o.ta0||0,ta1:o.ta1||0}}
 function brushSmooth(){return clamp(brushOpts().sm,0,1)}
+/* ---------- corner-keeping smoothing (the "Smoothing" slider) ----------
+   Raw pen samples go in. Each point is replaced by a weighted average of its neighbours along the
+   stroke (so wobble disappears), but the average never reaches across a sharp turn, so corners stay
+   crisp. The few newest points (about one smoothing-width) are shown raw until they settle, so the
+   line stays right under the pen instead of trailing behind it. */
+function stabStart(g,cur){g.R=[{x:cur.p[0],y:cur.p[1],pr:cur.pw?cur.pw[0]:.6,tl:cur.tl?cur.tl[0]:0,s:0}];g.done=1;g.cor=[true];cur._st=1}
+function stabPush(g,cur,w,pr,tl){const R=g.R,l=R[R.length-1],d=Math.hypot(w.x-l.x,w.y-l.y);if(d<.3/Z){l.pr=Math.max(l.pr,pr);return}R.push({x:w.x,y:w.y,pr,tl,s:l.s+d});stabRun(g,cur,false)}
+function stabTurn(R,j,a){const b=(()=>{let i=j;while(i>0&&R[j].s-R[i].s<a)i--;return i})(),f=(()=>{let i=j;while(i<R.length-1&&R[i].s-R[j].s<a)i++;return i})();
+ if(b===j||f===j)return 0;const ax=R[j].x-R[b].x,ay=R[j].y-R[b].y,bx=R[f].x-R[j].x,by=R[f].y-R[j].y,la=Math.hypot(ax,ay),lb=Math.hypot(bx,by);if(la<a*.5||lb<a*.5)return 0;return Math.acos(clamp((ax*bx+ay*by)/(la*lb),-1,1))}
+function stabCorner(g,j,H,final){const R=g.R;if(j===0||(final&&j===R.length-1))return true;const a=Math.max(2.5/Z,H*.45),t=stabTurn(R,j,a);if(t<.9)return false; // ~52°
+ for(let i=j-1;i>=0&&R[j].s-R[i].s<a*.5;i--)if(stabTurn(R,i,a)>t)return false;for(let i=j+1;i<R.length&&R[i].s-R[j].s<a*.5;i++)if(stabTurn(R,i,a)>=t)return false;return true}
+function stabRun(g,cur,final){const R=g.R,H=brushSmooth()*22/Z,last=R.length-1,st=cur._st;
+ // drop the provisional tail, keep the settled part
+ cur.p.length=st*2;if(cur.pw)cur.pw.length=st;if(cur.tl)cur.tl.length=st;
+ const out=(x,y,q,force)=>{const n=cur.p.length;if(!force&&n>=2&&Math.hypot(x-cur.p[n-2],y-cur.p[n-1])<.6/Z)return;cur.p.push(x,y);if(cur.pw)cur.pw.push(q.pr);if(cur.tl)cur.tl.push(q.tl)};
+ while(g.done<=last&&(final||R[last].s-R[g.done].s>=H*1.05)){const j=g.done,q=R[j];let x=q.x,y=q.y;const isC=H>0&&stabCorner(g,j,H,final);g.cor[j]=isC;
+  if(H>0&&!isC){const sg=H*.5,i2=2*sg*sg;let sx=0,sy=0,sw=0;const add=i=>{const d=R[i].s-q.s,wt=Math.exp(-d*d/i2);sx+=R[i].x*wt;sy+=R[i].y*wt;sw+=wt};add(j);
+   for(let i=j-1;i>=0&&q.s-R[i].s<=H;i--){add(i);if(g.cor[i])break}
+   for(let i=j+1;i<=last&&R[i].s-q.s<=H;i++){if(i===last&&final){add(i);break}if(stabCorner(g,i,H,final)){add(i);break}add(i)}
+   x=sx/sw;y=sy/sw}
+  out(x,y,q,isC);g.done++}
+ cur._st=cur.p.length>>1;
+ // the unsettled tail, drawn raw so the line stays under the pen
+ for(let i=g.done;i<=last;i++)out(R[i].x,R[i].y,R[i],false);
+ if(final){const n=cur.p.length,e=R[last];if(n<2||cur.p[n-2]!==e.x||cur.p[n-1]!==e.y)out(e.x,e.y,e,true);cur._st=cur.p.length>>1}}
 // stamp the brush's options onto a new stroke so it keeps its look forever
 function brushItem(it){const o=brushOpts(it.b);if(o.ta0||o.ta1)it.ta=[o.ta0,o.ta1];if(it.b.startsWith('c:')){const d=S.cbr&&S.cbr[it.b.slice(2)];if(d)it.bv=d.v||1}return it}
 // fade-in / fade-out along the stroke (lengths are in brush widths)
